@@ -93,5 +93,25 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def time_split(df: pd.DataFrame, test_frac: float = 0.2) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Chronological split: the latest `test_frac` of appointments become the test set."""
-    raise NotImplementedError
+    """Chronological split: the latest `test_frac` of appointments become the test set.
+
+    The cut is made between two appointment *dates*, never inside one, so every
+    test appointment is strictly later than every training appointment. With
+    only ~27 distinct dates the test share is therefore approximately
+    ``test_frac``: the date boundary closest to it is chosen.
+    """
+    if not 0 < test_frac < 1:
+        raise ValueError(f"test_frac must be between 0 and 1, got {test_frac}")
+
+    df = df.sort_values(["appointment_day", "scheduled_day"], kind="stable")
+    counts = df["appointment_day"].value_counts().sort_index()
+    if len(counts) < 2:
+        raise ValueError("need at least two distinct appointment dates to split by time")
+
+    # Test share if the test set started at each date (the first date is excluded,
+    # so the training set is never empty).
+    test_share = counts[::-1].cumsum()[::-1] / len(df)
+    cutoff = (test_share.iloc[1:] - test_frac).abs().idxmin()
+
+    is_test = df["appointment_day"] >= cutoff
+    return df[~is_test].reset_index(drop=True), df[is_test].reset_index(drop=True)

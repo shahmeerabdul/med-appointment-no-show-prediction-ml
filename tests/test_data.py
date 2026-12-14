@@ -8,7 +8,7 @@ import inspect
 import pandas as pd
 import pytest
 
-from noshow.data import clean, load_raw
+from noshow.data import clean, load_raw, time_split
 
 RAW_CSV = """\
 PatientId,AppointmentID,Gender,ScheduledDay,AppointmentDay,Age,Neighbourhood,Scholarship,Hipertension,Diabetes,Alcoholism,Handcap,SMS_received,No-show
@@ -113,3 +113,42 @@ def test_clean_rejects_unexpected_labels():
     df.loc[0, "no_show"] = "Maybe"
     with pytest.raises(ValueError, match="unexpected"):
         clean(df)
+
+
+# ---------------------------------------------------------------- time_split
+
+
+def _toy_days(n_days: int = 10, per_day: int = 10) -> pd.DataFrame:
+    """`per_day` appointments on each of `n_days` dates, deliberately shuffled."""
+    days = pd.date_range("2016-05-01", periods=n_days, freq="D").repeat(per_day)
+    df = pd.DataFrame({
+        "appointment_id": range(len(days)),
+        "scheduled_day": days - pd.Timedelta(days=3),
+        "appointment_day": days,
+    })
+    return df.sample(frac=1, random_state=0)
+
+
+def test_time_split_test_is_strictly_after_train():
+    train, test = time_split(_toy_days(), test_frac=0.2)
+
+    assert train["appointment_day"].max() < test["appointment_day"].min()
+    assert len(train) + len(test) == 100
+    assert set(train["appointment_id"]).isdisjoint(test["appointment_id"])
+    assert len(test) == 20  # last 2 of 10 equal-sized days
+
+
+def test_time_split_never_splits_a_day():
+    # 3 days of very different sizes: no cut can give exactly 20%,
+    # but a day must still land entirely in train or in test.
+    df = _toy_days(n_days=3, per_day=1)
+    df = pd.concat([df] + [df[df["appointment_day"] == df["appointment_day"].max()]] * 3)
+    train, test = time_split(df, test_frac=0.2)
+
+    assert train["appointment_day"].max() < test["appointment_day"].min()
+    assert len(train) > 0 and len(test) > 0
+
+
+def test_time_split_rejects_bad_fraction():
+    with pytest.raises(ValueError):
+        time_split(_toy_days(), test_frac=1.5)
