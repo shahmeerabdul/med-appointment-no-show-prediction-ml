@@ -1,0 +1,32 @@
+# --- Data: never commit the Kaggle dataset ---
+data/raw/*
+!data/raw/.gitkeep
+data/**/*.csv
+
+# --- Trained models ---
+models/*.joblib
+
+# --- Python / environments ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# --- Jupyter ---
+.ipynb_checkpoints/
+
+# --- Secrets (never commit tokens or passwords) ---
+.env
+.env.*
+*.pem
+.streamlit/secrets.toml
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
