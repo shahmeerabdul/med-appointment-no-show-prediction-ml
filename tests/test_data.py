@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 from noshow.data import clean, load_raw, time_split
+from noshow.features import add_time_features
 
 RAW_CSV = """\
 PatientId,AppointmentID,Gender,ScheduledDay,AppointmentDay,Age,Neighbourhood,Scholarship,Hipertension,Diabetes,Alcoholism,Handcap,SMS_received,No-show
@@ -152,3 +153,36 @@ def test_time_split_never_splits_a_day():
 def test_time_split_rejects_bad_fraction():
     with pytest.raises(ValueError):
         time_split(_toy_days(), test_frac=1.5)
+
+
+# ---------------------------------------------------------------- features
+
+
+def _toy_clean(rows) -> pd.DataFrame:
+    """Cleaned-style frame from (patient_id, scheduled_day, appointment_day, no_show) rows."""
+    df = pd.DataFrame(rows, columns=["patient_id", "scheduled_day", "appointment_day", "no_show"])
+    df["scheduled_day"] = pd.to_datetime(df["scheduled_day"])
+    df["appointment_day"] = pd.to_datetime(df["appointment_day"])
+    n = len(df)
+    df["appointment_id"] = range(n)
+    df["gender"] = "F"
+    df["age"] = 30
+    df["neighbourhood"] = "CENTRO"
+    for col in ["scholarship", "hypertension", "diabetes", "alcoholism", "handicap", "sms_received"]:
+        df[col] = 0
+    return df
+
+
+def test_time_features():
+    df = _toy_clean([
+        ("A", "2016-05-02 18:38", "2016-05-02", 0),  # booked for the same day
+        ("A", "2016-05-01 23:59", "2016-05-02", 0),  # one minute before midnight
+        ("A", "2016-04-29 07:00", "2016-05-07", 1),  # Saturday
+    ])
+    df["age"] = [0, 17, 60]
+    out = add_time_features(df)
+
+    assert out["lead_days"].tolist() == [0, 1, 8]
+    assert out["appointment_weekday"].tolist() == [0, 0, 5]  # Mon, Mon, Sat
+    assert out["scheduled_hour"].tolist() == [18, 23, 7]
+    assert out["age_group"].astype(str).tolist() == ["0-12", "13-17", "60+"]
