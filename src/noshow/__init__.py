@@ -8,7 +8,8 @@ baselines   MajorityBaseline, RuleBaseline     (Shahmeer)
 models      train, save, load                  (Khuzaim)
 evaluate    evaluate                           (Khuzaim)
 threshold   decision-threshold tuning          (Khuzaim)
-explain     explain                            (Zuhaib)
+explain     explain, explain_row, factor_table (Zuhaib)
+demo        make_demo_appointments             (Zuhaib)
 """
 
 __version__ = "0.1.0"
