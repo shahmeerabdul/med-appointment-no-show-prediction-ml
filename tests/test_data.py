@@ -9,7 +9,13 @@ import pandas as pd
 import pytest
 
 from noshow.data import clean, load_raw, time_split
-from noshow.features import add_prior_history, add_time_features
+from noshow.features import (
+    add_prior_history,
+    add_time_features,
+    build_features,
+    feature_names,
+    make_train_test,
+)
 
 RAW_CSV = """\
 PatientId,AppointmentID,Gender,ScheduledDay,AppointmentDay,Age,Neighbourhood,Scholarship,Hipertension,Diabetes,Alcoholism,Handcap,SMS_received,No-show
@@ -225,3 +231,53 @@ def test_prior_history_ignores_same_day_and_future_outcomes():
     pd.testing.assert_frame_equal(
         base.loc[on_or_before_3_may, cols], flipped.loc[on_or_before_3_may, cols]
     )
+
+
+def test_build_features_is_model_ready():
+    df = _toy_clean(HISTORY_ROWS)
+    df.loc[0, "gender"] = "M"
+    df.loc[1, "neighbourhood"] = "NOT A REAL PLACE"  # unseen value -> all zeros
+    X, y = build_features(df)
+
+    assert list(X.columns) == feature_names()
+    assert set(X.dtypes.astype(str)) <= {"int64", "float64"}
+    assert not X.isna().any().any()
+    assert X.index.equals(df.index) and y.index.equals(df.index)
+    assert y.tolist() == [0, 1, 1, 1, 0, 1]
+    # No target, ID or raw date columns in X (that would leak or not generalise).
+    for col in ["no_show", "patient_id", "appointment_id", "scheduled_day", "appointment_day"]:
+        assert col not in X.columns
+    # One-hot groups: exactly one 1 per row (except the unseen neighbourhood).
+    assert (X.filter(like="weekday_").sum(axis=1) == 1).all()
+    assert (X.filter(like="age_group_").sum(axis=1) == 1).all()
+    assert X.filter(like="neighbourhood_").sum(axis=1).tolist() == [1, 0, 1, 1, 1, 1]
+    assert X["is_female"].tolist() == [0, 1, 1, 1, 1, 1]
+
+
+def test_build_features_same_columns_for_any_subset():
+    df = _toy_clean(HISTORY_ROWS)
+    X_all, _ = build_features(df)
+    X_one, _ = build_features(df.iloc[[2]])
+    assert list(X_all.columns) == list(X_one.columns)
+
+
+def test_build_features_requires_cleaned_labels():
+    df = _toy_clean(HISTORY_ROWS)
+    df["no_show"] = df["no_show"].map({0: "No", 1: "Yes"})
+    with pytest.raises(ValueError, match="clean"):
+        build_features(df)
+
+
+def test_make_train_test_splits_by_date_and_keeps_history():
+    rows = [(p, "2016-04-20", day, y) for day in pd.date_range("2016-05-02", periods=10).astype(str)
+            for p, y in [("P", 1), ("Q", 0)]]
+    df = _toy_clean(rows)
+    X_train, X_test, y_train, y_test = make_train_test(df, test_frac=0.2)
+
+    assert len(X_train) == len(y_train) == 16 and len(X_test) == len(y_test) == 4
+    train_days = df.loc[X_train.index, "appointment_day"]
+    test_days = df.loc[X_test.index, "appointment_day"]
+    assert train_days.max() < test_days.min()
+    # Test rows still see the training-period history (8 earlier days for patient P).
+    first_test_p = X_test[df.loc[X_test.index, "patient_id"] == "P"].iloc[0]
+    assert first_test_p["prior_appointments"] == 8 and first_test_p["prior_no_shows"] == 8
