@@ -1,4 +1,4 @@
-"""Tests for noshow.models and noshow.evaluate.
+"""Tests for noshow.models, noshow.evaluate and noshow.threshold.
 
 Owner: Muhammad Khuzaim
 """
@@ -10,6 +10,7 @@ import pytest
 from noshow.baselines import MajorityBaseline
 from noshow.evaluate import compare, evaluate
 from noshow.models import build_pipeline, load, save, train, tune
+from noshow.threshold import best_threshold, threshold_curve, threshold_for_recall
 
 
 def toy_xy(n: int = 400):
@@ -136,3 +137,39 @@ def test_compare_scores_every_model_on_the_same_metrics():
     assert sorted(table.index) == ["logreg", "majority"]
     assert list(table.columns) == ["accuracy", "precision", "recall", "f1", "roc_auc"]
     assert table.loc["logreg", "f1"] > table.loc["majority", "f1"]
+
+
+def test_threshold_curve_trades_recall_for_precision():
+    X, y = toy_xy()
+    model = train("logreg", X, y)
+
+    curve = threshold_curve(model, X, y)
+
+    assert list(curve.columns) == [
+        "threshold",
+        "precision",
+        "recall",
+        "f1",
+        "flagged_share",
+    ]
+    assert curve["recall"].is_monotonic_decreasing
+    assert curve["flagged_share"].is_monotonic_decreasing
+
+
+def test_best_threshold_beats_the_default_on_training_f1():
+    X, y = toy_xy()
+    model = train("logreg", X, y)
+
+    chosen = best_threshold(model, X, y)
+
+    assert 0 < chosen < 1
+    assert evaluate(model, X, y, chosen)["f1"] >= evaluate(model, X, y, 0.5)["f1"]
+
+
+def test_threshold_for_recall_reaches_the_target():
+    X, y = toy_xy()
+    model = train("logreg", X, y)
+
+    chosen = threshold_for_recall(model, X, y, target_recall=0.8)
+
+    assert evaluate(model, X, y, chosen)["recall"] >= 0.8
