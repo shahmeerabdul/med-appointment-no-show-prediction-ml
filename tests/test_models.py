@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from noshow.models import build_pipeline, train
+from noshow.models import build_pipeline, load, save, train
 
 
 def toy_xy(n: int = 400):
@@ -55,3 +55,15 @@ def test_build_pipeline_rejects_unknown_options():
         build_pipeline("xgboost")
     with pytest.raises(ValueError):
         build_pipeline("rf", imbalance="undersample")
+
+
+def test_saved_and_loaded_models_predict_the_same(tmp_path):
+    X, y = toy_xy()
+    model = train("rf", X, y)
+    path = tmp_path / "models" / "rf.joblib"
+
+    save(model, path)
+    reloaded = load(path)
+
+    assert path.exists()
+    assert np.array_equal(model.predict(X), reloaded.predict(X))

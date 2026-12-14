@@ -5,6 +5,9 @@ Owner: Muhammad Khuzaim
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import joblib
 from imblearn.over_sampling import SMOTE
 from imblearn.pipeline import Pipeline
 from sklearn.ensemble import RandomForestClassifier
@@ -65,3 +68,15 @@ def train(name: str, X, y) -> Pipeline:
     if name not in BEST_SETTINGS:
         raise ValueError(f"name must be one of {list(MODEL_NAMES)}, got {name!r}")
     return build_pipeline(name, **BEST_SETTINGS[name]).fit(X, y)
+
+
+def save(model, path) -> None:
+    """Save a fitted model to path (joblib)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(model, path)
+
+
+def load(path):
+    """Load a model saved with save."""
+    return joblib.load(path)
