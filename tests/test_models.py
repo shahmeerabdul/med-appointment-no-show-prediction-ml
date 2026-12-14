@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from noshow.models import build_pipeline, load, save, train
+from noshow.models import build_pipeline, load, save, train, tune
 
 
 def toy_xy(n: int = 400):
@@ -67,3 +67,12 @@ def test_saved_and_loaded_models_predict_the_same(tmp_path):
 
     assert path.exists()
     assert np.array_equal(model.predict(X), reloaded.predict(X))
+
+
+def test_tuning_searches_the_grid_and_refits_the_best_model():
+    X, y = toy_xy()
+    search = tune("logreg", X, y, folds=3)
+
+    assert "clf__C" in search.best_params_
+    assert len(search.cv_results_["params"]) == 4
+    assert search.best_estimator_.predict(X).shape == (len(X),)
