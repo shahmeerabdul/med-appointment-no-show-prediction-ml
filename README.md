@@ -53,7 +53,8 @@ src/noshow/
     models.py                  train, save, load
     evaluate.py                evaluate
     threshold.py               decision-threshold tuning
-    explain.py                 explain (SHAP)
+    explain.py                 explain (SHAP), plain-word factors, importance plots
+    demo.py                    synthetic appointments for the dashboard's demo mode
 tests/                         pytest tests
 ```
 
@@ -287,6 +288,44 @@ X_train, X_test, y_train, y_test = make_train_test(df)
 save(train("rf", X_train, y_train), "models/rf.joblib")
 ```
 
+## Explainability
+
+Full analysis: [notebooks/03_explainability.ipynb](notebooks/03_explainability.ipynb).
+`noshow.explain` explains each prediction with SHAP: `LinearExplainer` for logistic
+regression (contributions in log-odds), `TreeExplainer` for the random forest
+(contributions in probability). For every appointment, base value + contributions = the
+model's output.
+
+```python
+from noshow.explain import explain, explain_row, factor_table
+
+explain(model, X_test.iloc[[0]])        # [(feature, contribution), ...], largest |value| first
+exp = explain_row(model, X_test.iloc[[0]])
+factor_table(exp, top_n=5)              # top factors in plain words, one-hot groups summed
+```
+
+`factor_table` sums the one-hot columns of a variable (SHAP values are additive), so
+the 81 neighbourhood columns become one factor, and describes each factor in words staff
+can act on: "Booked 30 days ahead", "No SMS reminder", "Missed 2 earlier appointments".
+
+## Dashboard
+
+```bash
+streamlit run app/streamlit_app.py
+```
+
+- Upcoming appointments (the held-out test week) ranked by risk score, filtered by date
+  and neighbourhood.
+- A threshold slider (starting at the recommended 0.55) that decides which appointments
+  are flagged, with the resulting precision, recall and false alarms from `evaluate()`.
+- An explanation panel: the selected appointment's top factors in plain words.
+- A model-overview tab: the precision/recall trade-off curve and global importance.
+
+It needs `data/raw/KaggleV2-May-2016.csv` and `models/rf.joblib` / `models/logreg.joblib`.
+If either is missing, the page says which file and how to create it, then runs in
+**demo mode** on synthetic appointments (`noshow.demo`) so it still works. Set
+`NOSHOW_DEMO=1` to force demo mode.
+
 ## Team
 
 CS351 Artificial Intelligence, GIK Institute.
@@ -295,7 +334,7 @@ CS351 Artificial Intelligence, GIK Institute.
 |---|---|
 | Shahmeer Abdullah (2024576) | Data cleaning, feature engineering, train/test split, baselines, EDA, repo setup, README |
 | Muhammad Khuzaim | Logistic Regression and Random Forest, class imbalance (SMOTE / class weights), evaluation |
-| Zuhaib Akhtar | SHAP explanations, Streamlit dashboard |
+| Zuhaib Akhtar (2024691) | SHAP explanations, Streamlit dashboard, integration, demo |
 
 ## Workflow
 
