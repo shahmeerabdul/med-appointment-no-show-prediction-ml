@@ -5,9 +5,11 @@ Owner: Shahmeer Abdullah
 
 import inspect
 
+import numpy as np
 import pandas as pd
 import pytest
 
+from noshow.baselines import MajorityBaseline, RuleBaseline
 from noshow.data import clean, load_raw, time_split
 from noshow.features import (
     add_prior_history,
@@ -281,3 +283,59 @@ def test_make_train_test_splits_by_date_and_keeps_history():
     # Test rows still see the training-period history (8 earlier days for patient P).
     first_test_p = X_test[df.loc[X_test.index, "patient_id"] == "P"].iloc[0]
     assert first_test_p["prior_appointments"] == 8 and first_test_p["prior_no_shows"] == 8
+
+
+# ---------------------------------------------------------------- baselines
+
+
+def _toy_rule_data():
+    """No-shows happen exactly when lead_days > 5 and no SMS was sent."""
+    lead = list(range(11)) * 2                 # 0..10, twice
+    sms = [0] * 11 + [1] * 11                  # first half no SMS, second half SMS
+    y = [int(d > 5 and s == 0) for d, s in zip(lead, sms)]
+    return pd.DataFrame({"lead_days": lead, "sms_received": sms, "age": 30}), pd.Series(y)
+
+
+def test_majority_baseline_always_predicts_attend():
+    X, y = _toy_rule_data()
+    model = MajorityBaseline().fit(X, y)
+
+    assert (model.predict(X) == 0).all()
+    proba = model.predict_proba(X)
+    assert proba.shape == (len(X), 2) and (proba[:, 1] == 0).all()
+    assert list(model.classes_) == [0, 1]
+
+
+def test_rule_baseline_picks_sensible_n_days():
+    X, y = _toy_rule_data()
+    model = RuleBaseline().fit(X, y)
+
+    assert model.n_days_ == 5
+    assert model.search_scores_.max() == 1.0
+    assert (model.predict(X) == y).all()
+    assert model.n_days is None  # constructor parameter is not overwritten
+
+
+def test_rule_baseline_follows_the_rule():
+    X = pd.DataFrame({"lead_days": [10, 10, 3, 0], "sms_received": [0, 1, 0, 0]})
+    model = RuleBaseline(n_days=2).fit(X, [1, 0, 1, 0])
+
+    assert model.n_days_ == 2  # fixed value is used, no search
+    assert model.predict(X).tolist() == [1, 0, 1, 0]
+    proba = model.predict_proba(X)
+    assert np.allclose(proba.sum(axis=1), 1) and proba[:, 1].tolist() == [1, 0, 1, 0]
+
+
+def test_rule_baseline_needs_its_columns():
+    with pytest.raises(ValueError, match="lead_days"):
+        RuleBaseline().fit(pd.DataFrame({"age": [1, 2]}), [0, 1])
+
+
+def test_baselines_work_with_sklearn_tools():
+    from sklearn.base import clone
+    from sklearn.metrics import f1_score
+
+    X, y = _toy_rule_data()
+    model = clone(RuleBaseline(n_days=3))
+    assert model.get_params() == {"n_days": 3}
+    assert f1_score(y, model.fit(X, y).predict(X)) > 0
