@@ -6,8 +6,9 @@ Owner: Shahmeer Abdullah
 import inspect
 
 import pandas as pd
+import pytest
 
-from noshow.data import load_raw
+from noshow.data import clean, load_raw
 
 RAW_CSV = """\
 PatientId,AppointmentID,Gender,ScheduledDay,AppointmentDay,Age,Neighbourhood,Scholarship,Hipertension,Diabetes,Alcoholism,Handcap,SMS_received,No-show
@@ -56,3 +57,59 @@ def test_load_raw_renames_columns_and_parses_dates(tmp_path):
     assert df.loc[1, "appointment_day"] == pd.Timestamp("2016-05-02")
     # Patient IDs are kept exactly as written, including the odd E-5 one.
     assert df["patient_id"].tolist() == ["29872499824296", "9377952927E-5"]
+
+
+# ---------------------------------------------------------------- clean
+
+
+def _toy_raw() -> pd.DataFrame:
+    """Small frame shaped like load_raw() output, with one row per cleaning rule."""
+    return pd.DataFrame({
+        "patient_id": ["A", "B", "C", "D", "D"],
+        "appointment_id": [1, 2, 3, 4, 5],
+        "gender": ["F", "M", "F", "M", "M"],
+        "scheduled_day": pd.to_datetime([
+            "2016-05-01 09:00",  # A: valid
+            "2016-05-01 09:00",  # B: negative age
+            "2016-05-03 10:00",  # C: appointment before scheduled date
+            "2016-05-04 18:38",  # D: same-day booking, valid
+            "2016-05-04 18:38",  # D again: duplicate booking of the row above
+        ]),
+        "appointment_day": pd.to_datetime([
+            "2016-05-05", "2016-05-05", "2016-05-02", "2016-05-04", "2016-05-04",
+        ]),
+        "age": [30, -1, 40, 50, 50],
+        "neighbourhood": ["X"] * 5,
+        "scholarship": [0] * 5,
+        "hypertension": [0] * 5,
+        "diabetes": [0] * 5,
+        "alcoholism": [0] * 5,
+        "handicap": [0] * 5,
+        "sms_received": [0] * 5,
+        "no_show": ["No", "Yes", "No", "Yes", "Yes"],
+    })
+
+
+def test_clean_removes_invalid_rows(capsys):
+    out = clean(_toy_raw())
+
+    assert (out["age"] >= 0).all()
+    assert (out["appointment_day"] >= out["scheduled_day"].dt.normalize()).all()
+    assert out["appointment_id"].tolist() == [1, 4]  # same-day booking (4) is kept
+    printed = capsys.readouterr().out
+    assert "removed     1 rows - negative age" in printed
+    assert "removed     1 rows - appointment date before scheduled date" in printed
+    assert "removed     1 rows - duplicate booking" in printed
+
+
+def test_clean_maps_no_show_to_binary():
+    out = clean(_toy_raw())
+    assert out["no_show"].tolist() == [0, 1]
+    assert out["no_show"].dtype == "int64"
+
+
+def test_clean_rejects_unexpected_labels():
+    df = _toy_raw()
+    df.loc[0, "no_show"] = "Maybe"
+    with pytest.raises(ValueError, match="unexpected"):
+        clean(df)

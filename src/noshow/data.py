@@ -50,8 +50,46 @@ def load_raw(path) -> pd.DataFrame:
 
 
 def clean(df: pd.DataFrame) -> pd.DataFrame:
-    """Remove invalid rows and map no_show 'Yes'/'No' to 1/0."""
-    raise NotImplementedError
+    """Remove invalid rows and map no_show 'Yes'/'No' to 1/0.
+
+    Rules, applied in order (each prints how many rows it removed):
+
+    1. Negative age.
+    2. Appointment date before the scheduled date. Compared by *date*: an
+       appointment booked at 18:38 for the same day (stored as 00:00) is valid.
+    3. Duplicate bookings: rows identical in every column except
+       ``appointment_id`` (same patient, same booking second, same day, same
+       outcome). ``appointment_id`` is unique per row, so a plain
+       ``drop_duplicates()`` would never find them.
+
+    Finally ``no_show`` becomes 1 (did NOT attend) / 0 (attended).
+    """
+    df = df.copy()
+    n_start = len(df)
+
+    def drop(mask: pd.Series, reason: str) -> None:
+        nonlocal df
+        print(f"clean: removed {int(mask.sum()):>5} rows - {reason}")
+        df = df[~mask]
+
+    drop(df["age"] < 0, "negative age")
+    drop(
+        df["appointment_day"].dt.normalize() < df["scheduled_day"].dt.normalize(),
+        "appointment date before scheduled date",
+    )
+    drop(
+        df.drop(columns="appointment_id").duplicated(keep="first"),
+        "duplicate booking (identical apart from appointment_id)",
+    )
+
+    if df["no_show"].dtype == object or pd.api.types.is_string_dtype(df["no_show"]):
+        unexpected = set(df["no_show"].unique()) - {"Yes", "No"}
+        if unexpected:
+            raise ValueError(f"no_show has unexpected values: {sorted(unexpected)}")
+        df["no_show"] = (df["no_show"] == "Yes").astype("int64")
+
+    print(f"clean: {n_start} -> {len(df)} rows ({n_start - len(df)} removed)")
+    return df.reset_index(drop=True)
 
 
 def time_split(df: pd.DataFrame, test_frac: float = 0.2) -> tuple[pd.DataFrame, pd.DataFrame]:
