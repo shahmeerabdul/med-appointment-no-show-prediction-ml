@@ -1,4 +1,4 @@
-"""Tests for noshow.models.
+"""Tests for noshow.models and noshow.evaluate.
 
 Owner: Muhammad Khuzaim
 """
@@ -7,6 +7,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from noshow.baselines import MajorityBaseline
+from noshow.evaluate import compare, evaluate
 from noshow.models import build_pipeline, load, save, train, tune
 
 
@@ -76,3 +78,61 @@ def test_tuning_searches_the_grid_and_refits_the_best_model():
     assert "clf__C" in search.best_params_
     assert len(search.cv_results_["params"]) == 4
     assert search.best_estimator_.predict(X).shape == (len(X),)
+
+
+class FixedProbaModel:
+    """A stand-in model that returns probabilities decided by the test."""
+
+    def __init__(self, proba):
+        self.proba = np.asarray(proba, dtype=float)
+
+    def predict_proba(self, X):
+        return np.column_stack([1 - self.proba, self.proba])
+
+
+def test_evaluate_returns_the_five_metrics_with_known_values():
+    y = pd.Series([1, 1, 0, 0])
+    X = pd.DataFrame(index=range(4))
+    model = FixedProbaModel([0.9, 0.4, 0.6, 0.1])
+
+    scores = evaluate(model, X, y, threshold=0.5)
+
+    assert scores["accuracy"] == 0.5
+    assert scores["precision"] == 0.5
+    assert scores["recall"] == 0.5
+    assert scores["f1"] == 0.5
+    assert scores["roc_auc"] == 0.75
+    assert scores["confusion_matrix"] == [[1, 1], [1, 1]]
+
+
+def test_a_lower_threshold_flags_more_appointments():
+    y = pd.Series([1, 1, 0, 0])
+    X = pd.DataFrame(index=range(4))
+    model = FixedProbaModel([0.9, 0.4, 0.6, 0.1])
+
+    strict = evaluate(model, X, y, threshold=0.95)
+    loose = evaluate(model, X, y, threshold=0.2)
+
+    assert strict["recall"] == 0.0
+    assert loose["recall"] == 1.0
+    assert loose["false_positives"] > strict["false_positives"]
+
+
+@pytest.mark.parametrize("name", ["logreg", "rf"])
+def test_models_beat_the_majority_baseline_on_recall(name):
+    X, y = toy_xy()
+    model = train(name, X, y)
+    baseline = MajorityBaseline().fit(X, y)
+
+    assert evaluate(model, X, y)["recall"] > evaluate(baseline, X, y)["recall"]
+
+
+def test_compare_scores_every_model_on_the_same_metrics():
+    X, y = toy_xy()
+    models = {"majority": MajorityBaseline().fit(X, y), "logreg": train("logreg", X, y)}
+
+    table = compare(models, X, y)
+
+    assert sorted(table.index) == ["logreg", "majority"]
+    assert list(table.columns) == ["accuracy", "precision", "recall", "f1", "roc_auc"]
+    assert table.loc["logreg", "f1"] > table.loc["majority", "f1"]
