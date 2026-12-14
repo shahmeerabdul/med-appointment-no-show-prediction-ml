@@ -25,8 +25,8 @@ PARAM_GRIDS = {
 }
 
 BEST_SETTINGS = {
-    "logreg": {"imbalance": "class_weight"},
-    "rf": {"imbalance": "class_weight"},
+    "logreg": {"imbalance": "smote", "C": 0.1},
+    "rf": {"imbalance": "class_weight", "max_depth": None, "min_samples_leaf": 10},
 }
 
 
