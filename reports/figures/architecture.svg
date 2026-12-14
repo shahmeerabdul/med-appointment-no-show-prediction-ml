@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="470" viewBox="0 0 1000 470" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/>
+    </marker>
+  </defs>
+  <style>
+    .layer { fill: #f4f6f7; stroke: #aab7b8; stroke-width: 1.2; }
+    .title { font-size: 15px; font-weight: bold; fill: #1b2631; }
+    .owner { font-size: 12px; fill: #5d6d7e; }
+    .box { fill: #ffffff; stroke: #34495e; stroke-width: 1.3; rx: 6; }
+    .store { fill: #fdf2e9; stroke: #ca6f1e; stroke-width: 1.3; rx: 6; }
+    .ui { fill: #eaf2f8; stroke: #2471a3; stroke-width: 1.5; rx: 6; }
+    .fn { font-size: 13px; fill: #1b2631; font-family: Menlo, Consolas, monospace; }
+    .note { font-size: 11.5px; fill: #5d6d7e; }
+    .edge { stroke: #444; stroke-width: 1.4; fill: none; marker-end: url(#arrow); }
+    .label { font-size: 11.5px; fill: #333; }
+  </style>
+
+  <text x="500" y="28" text-anchor="middle" font-size="18" font-weight="bold" fill="#1b2631">No-show prediction system: three layers, one shared interface</text>
+
+  <!-- Data layer -->
+  <rect class="layer" x="20" y="50" width="300" height="400" rx="10"/>
+  <text class="title" x="40" y="76">Data layer</text>
+  <text class="owner" x="40" y="93">Shahmeer · data.py, features.py, baselines.py</text>
+  <rect class="store" x="60" y="112" width="220" height="42"/>
+  <text class="fn" x="170" y="132" text-anchor="middle">Kaggle CSV</text>
+  <text class="note" x="170" y="147" text-anchor="middle">data/raw/ (gitignored)</text>
+  <rect class="box" x="60" y="180" width="220" height="34"/>
+  <text class="fn" x="170" y="202" text-anchor="middle">load_raw → clean</text>
+  <rect class="box" x="60" y="240" width="220" height="48"/>
+  <text class="fn" x="170" y="261" text-anchor="middle">build_features</text>
+  <text class="note" x="170" y="278" text-anchor="middle">106 numeric columns, fixed order</text>
+  <rect class="box" x="60" y="314" width="220" height="48"/>
+  <text class="fn" x="170" y="335" text-anchor="middle">make_train_test</text>
+  <text class="note" x="170" y="352" text-anchor="middle">chronological split by date</text>
+  <rect class="box" x="60" y="388" width="220" height="34"/>
+  <text class="fn" x="170" y="410" text-anchor="middle">baselines</text>
+  <path class="edge" d="M170,154 L170,178"/>
+  <path class="edge" d="M170,214 L170,238"/>
+  <path class="edge" d="M170,288 L170,312"/>
+
+  <!-- Model layer -->
+  <rect class="layer" x="350" y="50" width="300" height="400" rx="10"/>
+  <text class="title" x="370" y="76">Model layer</text>
+  <text class="owner" x="370" y="93">Khuzaim · models.py, evaluate.py, threshold.py</text>
+  <rect class="box" x="390" y="120" width="220" height="62"/>
+  <text class="fn" x="500" y="142" text-anchor="middle">train("logreg" | "rf")</text>
+  <text class="note" x="500" y="159" text-anchor="middle">Pipeline: scaler → SMOTE / weights</text>
+  <text class="note" x="500" y="173" text-anchor="middle">→ classifier</text>
+  <rect class="store" x="390" y="210" width="220" height="42"/>
+  <text class="fn" x="500" y="230" text-anchor="middle">models/*.joblib</text>
+  <text class="note" x="500" y="245" text-anchor="middle">save / load (gitignored)</text>
+  <rect class="box" x="390" y="290" width="220" height="48"/>
+  <text class="fn" x="500" y="311" text-anchor="middle">evaluate(threshold)</text>
+  <text class="note" x="500" y="328" text-anchor="middle">precision, recall, F1, ROC-AUC</text>
+  <rect class="box" x="390" y="364" width="220" height="48"/>
+  <text class="fn" x="500" y="385" text-anchor="middle">threshold_curve</text>
+  <text class="note" x="500" y="402" text-anchor="middle">recommended default 0.55</text>
+  <path class="edge" d="M500,182 L500,208"/>
+
+  <!-- Presentation layer -->
+  <rect class="layer" x="680" y="50" width="300" height="400" rx="10"/>
+  <text class="title" x="700" y="76">Presentation layer</text>
+  <text class="owner" x="700" y="93">Zuhaib · explain.py, app/streamlit_app.py</text>
+  <rect class="box" x="720" y="120" width="220" height="62"/>
+  <text class="fn" x="830" y="142" text-anchor="middle">explain(model, X_row)</text>
+  <text class="note" x="830" y="159" text-anchor="middle">LinearExplainer (LR)</text>
+  <text class="note" x="830" y="173" text-anchor="middle">TreeExplainer (RF)</text>
+  <rect class="ui" x="720" y="220" width="220" height="200"/>
+  <text class="fn" x="830" y="244" text-anchor="middle" font-weight="bold">Streamlit dashboard</text>
+  <text class="note" x="738" y="270">• schedule ranked by risk</text>
+  <text class="note" x="738" y="292">• date / neighbourhood filters</text>
+  <text class="note" x="738" y="314">• threshold slider →</text>
+  <text class="note" x="750" y="330">precision and recall</text>
+  <text class="note" x="738" y="352">• top factors in plain words</text>
+  <text class="note" x="738" y="374">• global importance</text>
+  <text class="note" x="738" y="400">falls back to demo data if the</text>
+  <text class="note" x="738" y="414">model file is missing</text>
+  <path class="edge" d="M830,182 L830,218"/>
+
+  <!-- cross-layer edges -->
+  <path class="edge" d="M280,338 C330,338 340,150 388,150"/>
+  <text class="label" x="300" y="232">X_train, y_train</text>
+  <path class="edge" d="M610,231 C660,231 680,151 718,151"/>
+  <path class="edge" d="M610,240 C660,250 680,280 718,280"/>
+  <text class="label" x="626" y="212">load</text>
+  <path class="edge" d="M610,314 L718,314"/>
+  <path class="edge" d="M610,388 C660,388 680,350 718,350"/>
+  <path class="edge" d="M280,350 C330,460 690,460 760,422"/>
+  <text class="label" x="420" y="446">X_test (the "upcoming" week)</text>
+</svg>

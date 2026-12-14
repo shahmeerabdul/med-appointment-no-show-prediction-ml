@@ -51,7 +51,7 @@ appointment in the dashboard is encoded exactly as the training data was. Second
 pipeline object, so scaling and the classifier travel together in a single `.joblib` file and the
 dashboard never has to repeat a preprocessing step.
 
-[Optional: export the diagram above as `reports/figures/architecture.png` for the PDF.]
+A drawn version for the PDF is `reports/figures/architecture.svg`.
 
 ---
 
@@ -203,12 +203,20 @@ history shows how the work progressed and who did it.
 test (`test_agreed_interface_exists`), so a change that would break a teammate's code fails CI
 rather than surfacing at integration.
 
+**Continuous integration.** A GitHub Actions workflow (`.github/workflows/tests.yml`) installs
+the requirements and runs the whole suite on every push and pull request, so a broken change
+is visible on the pull request before anyone reviews it.
+
+**Code review.** Every pull request is reviewed by a teammate before it is merged; the reviews
+check the code from the side of the layer that consumes it (for example, the dashboard's use of
+`build_features` and `evaluate`).
+
 **What is not committed.** The Kaggle CSV (`data/raw/`) and trained models (`models/*.joblib`)
 are in `.gitignore`; `data/README.md` explains how to download the data, and the modelling
 notebook regenerates the models. Secrets files are ignored too.
 
-**Testing.** `pytest` runs [N] tests on small hand-made data, so the suite needs neither the
-dataset nor a trained model and runs in [time]:
+**Testing.** `pytest` runs 53 tests on small hand-made data, so the suite needs neither the
+dataset nor a trained model and runs in about 11 seconds:
 
 | File | Owner | What it checks |
 |---|---|---|

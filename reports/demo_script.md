@@ -1,11 +1,11 @@
 # Demo script and slide outline
 
-*Draft by Zuhaib for the team to edit. About 12 minutes in total, one third each.*
+*Draft by Zuhaib for the team to edit. About 12 minutes in total, one third each. The slide deck itself is a shared Claude artifact (ask Zuhaib for the link); below is its outline.*
 
 ## Before the demo
 
 - [ ] `git pull` on `main`, `pip install -r requirements.txt && pip install -e .`
-- [ ] `pytest` passes (final integration test)
+- [ ] `pytest` passes locally and the GitHub Actions run on `main` is green (final integration test)
 - [ ] `data/raw/KaggleV2-May-2016.csv` and `models/rf.joblib`, `models/logreg.joblib` present
 - [ ] `streamlit run app/streamlit_app.py` opened once beforehand, so the data is cached and loads instantly
 - [ ] Backup: screenshots in `reports/figures/`, and `NOSHOW_DEMO=1 streamlit run app/streamlit_app.py` if the data is unavailable
