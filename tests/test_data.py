@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from noshow.data import clean, load_raw, time_split
-from noshow.features import add_time_features
+from noshow.features import add_prior_history, add_time_features
 
 RAW_CSV = """\
 PatientId,AppointmentID,Gender,ScheduledDay,AppointmentDay,Age,Neighbourhood,Scholarship,Hipertension,Diabetes,Alcoholism,Handcap,SMS_received,No-show
@@ -186,3 +186,42 @@ def test_time_features():
     assert out["appointment_weekday"].tolist() == [0, 0, 5]  # Mon, Mon, Sat
     assert out["scheduled_hour"].tolist() == [18, 23, 7]
     assert out["age_group"].astype(str).tolist() == ["0-12", "13-17", "60+"]
+
+
+# Patient P: 2 appointments on 1 May, 2 on 3 May, 1 on 5 May. Patient Q: 1 on 3 May.
+# Rows are deliberately out of date order.
+HISTORY_ROWS = [
+    ("P", "2016-04-20", "2016-05-05", 0),  # 0: P, 5 May
+    ("P", "2016-04-20", "2016-05-01", 1),  # 1: P, 1 May, no-show
+    ("Q", "2016-04-20", "2016-05-03", 1),  # 2: Q, 3 May, other patient
+    ("P", "2016-04-20", "2016-05-03", 1),  # 3: P, 3 May, no-show
+    ("P", "2016-04-20", "2016-05-01", 0),  # 4: P, 1 May, attended
+    ("P", "2016-04-20", "2016-05-03", 1),  # 5: P, 3 May, no-show (same day as row 3)
+]
+
+
+def test_prior_history_counts_only_strictly_earlier_dates():
+    out = add_prior_history(_toy_clean(HISTORY_ROWS))
+
+    # Row:                          0     1    2    3    4    5
+    assert out["prior_appointments"].tolist() == [4, 0, 0, 2, 0, 2]
+    assert out["prior_no_shows"].tolist() == [3, 0, 0, 1, 0, 1]
+    assert out["prior_no_show_rate"].tolist() == [0.75, 0.0, 0.0, 0.5, 0.0, 0.5]
+    # Rows 3 and 5 share a day: neither sees the other's no-show, nor its own.
+    # Row 2 (patient Q) does not see patient P's history.
+
+
+def test_prior_history_ignores_same_day_and_future_outcomes():
+    """Flipping the outcomes of 3 May and later must not change the 3 May features."""
+    base = add_prior_history(_toy_clean(HISTORY_ROWS))
+
+    flipped_rows = [
+        (p, s, a, 1 - y) if a >= "2016-05-03" else (p, s, a, y) for p, s, a, y in HISTORY_ROWS
+    ]
+    flipped = add_prior_history(_toy_clean(flipped_rows))
+
+    cols = ["prior_appointments", "prior_no_shows", "prior_no_show_rate"]
+    on_or_before_3_may = [1, 2, 3, 4, 5]
+    pd.testing.assert_frame_equal(
+        base.loc[on_or_before_3_may, cols], flipped.loc[on_or_before_3_may, cols]
+    )
