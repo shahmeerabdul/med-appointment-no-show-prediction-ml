@@ -108,6 +108,35 @@ X_train, X_test, y_train, y_test = make_train_test(df, test_frac=0.2)
   appointments, making up 81 of the 106 columns. Keep regularisation on for
   logistic regression; random forests handle it directly.
 
+## Exploratory data analysis
+
+Full analysis: [notebooks/01_eda.ipynb](notebooks/01_eda.ipynb). Only the training
+period is explored; figures are in [reports/figures/](reports/figures/).
+
+- **Lead time is the strongest single signal.** Same-day bookings are missed 4.8% of
+  the time; appointments booked 15+ days ahead about 33%.
+- **SMS reminders show Simpson's paradox.** Overall, patients who got an SMS miss *more*
+  (28.0% vs 17.4%), because SMS is never sent for bookings made less than 3 days ahead.
+  At the same lead time, SMS **lowers** the no-show rate by 3-8 points.
+- **History matters.** No-show rate is 19.6% with no earlier no-shows, 25.8% with one,
+  34.2% with two or more.
+- Teenagers (26.8%) miss the most, over-60s (15.7%) the fewest; the weekday barely matters.
+
+<img src="reports/figures/noshow_by_lead_time.png" width="49%" alt="No-show rate by lead time"> <img src="reports/figures/noshow_by_sms_within_lead_time.png" width="49%" alt="No-show rate by lead time and SMS">
+
+## Baselines
+
+`noshow.baselines` has two simple models with the same `fit` / `predict` /
+`predict_proba` interface as the real models, so they are scored the same way.
+
+| Test set (2 - 8 Jun 2016) | Accuracy | Precision | Recall | F1 (no-show) |
+|---|---|---|---|---|
+| `MajorityBaseline`: always "will attend" | 0.815 | 0.000 | 0.000 | 0.000 |
+| `RuleBaseline`: no-show if `lead_days > n_days` and no SMS (`n_days = 0`, chosen on training F1) | 0.711 | 0.257 | 0.298 | 0.276 |
+
+The majority baseline is the most *accurate* and catches no one, which is why models are
+compared on no-show precision, recall and F1. A real model has to beat **F1 = 0.276**.
+
 ## Team
 
 CS351 Artificial Intelligence, GIK Institute.
