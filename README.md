@@ -72,6 +72,42 @@ evaluate(model, X_test, y_test, threshold=0.5) -> dict
 explain(model, X_row) -> list[tuple[str, float]]
 ```
 
+## Getting model-ready data
+
+```python
+from noshow.data import load_raw, clean
+from noshow.features import make_train_test
+
+df = clean(load_raw("data/raw/KaggleV2-May-2016.csv"))
+X_train, X_test, y_train, y_test = make_train_test(df, test_frac=0.2)
+```
+
+- `clean` removes negative ages, appointments dated before they were booked, and
+  duplicate bookings (rows identical apart from `appointment_id`), and prints how many
+  rows each rule removed (110,527 -> 109,903).
+- The split is chronological: train = 29 Apr - 1 Jun 2016, test = 2 - 8 Jun 2016
+  (20%). Every test appointment is later than every training appointment.
+- `X` has 106 numeric columns and no missing values; `y` is 1 for a no-show.
+  `noshow.features.feature_names()` lists the columns in order.
+
+| Feature | Meaning |
+|---|---|
+| `lead_days` | Days between booking and appointment (0 = same day) |
+| `scheduled_hour` | Hour of day the booking was made |
+| `weekday_*` | Appointment weekday (one-hot) |
+| `age`, `age_group_*` | Age, and age group 0-12 / 13-17 / 18-34 / 35-59 / 60+ (one-hot) |
+| `prior_appointments`, `prior_no_shows`, `prior_no_show_rate` | The patient's history on **strictly earlier dates** only, never the current day or later, so no outcome leaks |
+| `is_female`, `scholarship`, `hypertension`, `diabetes`, `alcoholism`, `handicap`, `sms_received` | Patient and reminder attributes |
+| `neighbourhood_*` | Clinic neighbourhood (one-hot, 81 columns) |
+
+**Notes**
+- Use `make_train_test` rather than calling `build_features` on the train and
+  test sets separately. It builds the history features on the full data first, so
+  test appointments can still see a patient's earlier (training-period) visits.
+- Neighbourhood has high cardinality: 81 values, some with fewer than 10
+  appointments, making up 81 of the 106 columns. Keep regularisation on for
+  logistic regression; random forests handle it directly.
+
 ## Team
 
 CS351 Artificial Intelligence, GIK Institute.
