@@ -9,6 +9,17 @@
 \usepackage{url}
 \usepackage{xcolor}
 \graphicspath{{build/figures/}{build/screenshots/}}
+% Let figures sit near their text instead of piling up at the end.
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\bottomfraction}{0.9}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\dbltopfraction}{0.95}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\setcounter{topnumber}{4}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{6}
+\setcounter{dbltopnumber}{3}
 
 % Use a picture only if the build produced it, so one missing screenshot never stops the PDF.
 \newcommand{\maybeimg}[2]{\IfFileExists{build/screenshots/#2}{\includegraphics[#1]{#2}}{\IfFileExists{build/figures/#2}{\includegraphics[#1]{#2}}{\fbox{\parbox{0.9\linewidth}{\centering\small [#2 not available]}}}}}
@@ -114,12 +125,12 @@ Saito and Rehmsmeier recommend for such cases \cite{saito2015}. To explain singl
 predictions we use SHAP \cite{lundberg2017}, and its fast exact version for tree models
 \cite{lundberg2020}. Table~\ref{tab:related} shows where our work sits.
 
-\begin{table}[t]
+\begin{table}[!htb]
 \caption{Comparison of this work with some earlier studies}
 \label{tab:related}
 \centering
 \footnotesize
-\begin{tabular}{@{}p{0.25\linewidth}p{0.29\linewidth}p{0.34\linewidth}@{}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.29\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
 \toprule
 Study & Data & Focus \\
 \midrule
@@ -151,7 +162,7 @@ repository with a few commands.
 
 \subsection{Architecture}
 
-\begin{figure}[t]
+\begin{figure}[!htb]
 \centering
 \footnotesize
 \setlength{\fboxsep}{3pt}
@@ -207,7 +218,7 @@ and earlier no-shows counts only days \emph{before} the appointment, never the s
 or later. These counts are built on the whole dataset before splitting, so a test-week
 appointment can still see the patient's history from the training weeks.
 
-\begin{table}[t]
+\begin{table}[!htb]
 \caption{The data after cleaning and splitting}
 \label{tab:data}
 \centering
@@ -241,7 +252,7 @@ appointments are missed more often anyway. Comparing patients with the \emph{sam
 an SMS lowers the no-show rate by 3 to 8 percentage points. Statisticians call this
 Simpson's paradox \cite{simpson1951}.
 
-\begin{figure}[t]
+\begin{figure}[!htb]
 \centering
 \maybeimg{width=\linewidth}{noshow_by_lead.png}
 \caption{Share of appointments missed, by days between booking and appointment (learning
@@ -284,7 +295,7 @@ three-fold cross-checking. Doing nothing failed completely. We kept SMOTE for lo
 regression and class weights for the forest, then tuned each model's settings the same
 way (Table~\ref{tab:setup}).
 
-\begin{table}[t]
+\begin{table}[!htb]
 \caption{Fixes for uneven groups (F1, learning period, 3 folds)}
 \label{tab:imbalance}
 \centering
@@ -299,7 +310,7 @@ Random forest & 0.000 & \textbf{0.457} & 0.378 \\
 \end{tabular}
 \end{table}
 
-\begin{table}[t]
+\begin{table}[!htb]
 \caption{Final settings}
 \label{tab:setup}
 \centering
@@ -372,7 +383,7 @@ about 0.8 seconds with the forest and under a millisecond with logistic regressi
 
 \subsection{Dashboard}
 
-\begin{figure*}[t]
+\begin{figure*}[!t]
 \centering
 \maybeimg{width=0.92\textwidth}{dashboard_full.png}
 \caption{The dashboard on the real test week with the random forest. Left: model choice,
@@ -390,9 +401,9 @@ straight away when the slider moves. Selecting an appointment opens its reasons
 (Fig.~\ref{fig:panel}): the score, the rank, whether it is flagged, and the six biggest
 reasons with an arrow up (raises risk) or down (lowers risk) and their size.
 
-\begin{figure}[t]
+\begin{figure}[!htb]
 \centering
-\maybeimg{width=0.86\linewidth}{explanation_panel.png}
+\maybeimg{width=\linewidth,height=0.55\textheight,keepaspectratio}{explanation_panel.png}
 \caption{Reasons for the highest-risk appointment of the week.}
 \label{fig:panel}
 \end{figure}
@@ -402,7 +413,7 @@ missing file, says how to create it, and switches to a clearly labelled demo mod
 made-up appointments (Fig.~\ref{fig:missing}). The same demo mode let us build the
 dashboard before the real model was ready.
 
-\begin{figure}[t]
+\begin{figure}[!htb]
 \centering
 \maybeimg{width=\linewidth}{missing_model.png}
 \caption{Message shown when the model file is missing.}
@@ -416,12 +427,12 @@ model and finish in about 12 seconds. Nobody pushed straight to the main branch:
 change went through a pull request on a personal branch. The dataset and the trained
 models are never stored in the repository.
 
-\begin{table}[t]
+\begin{table}[!htb]
 \caption{Automated tests (53 in total)}
 \label{tab:tests}
 \centering
 \footnotesize
-\begin{tabular}{@{}p{0.27\linewidth}cp{0.52\linewidth}@{}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.28\linewidth}c>{\raggedright\arraybackslash}p{0.5\linewidth}@{}}
 \toprule
 Area & Tests & What they check \\
 \midrule
@@ -458,7 +469,7 @@ rule catches 29.8\% of no-shows. Logistic regression catches 65.8\%, and the ran
 79.2\%, with the best F1 (0.424) and the best ranking (ROC-AUC 0.737). Both trained models
 clearly beat the rule's F1 of 0.276.
 
-\begin{table}[t]
+\begin{table}[!htb]
 \caption{Results on the test week (threshold 0.5)}
 \label{tab:results}
 \centering
@@ -476,7 +487,7 @@ Logistic regression & 0.636 & 0.288 & 0.658 & 0.401 & 0.684 \\
 \end{tabular}
 \end{table}
 
-\begin{figure}[t]
+\begin{figure}[!htb]
 \centering
 \maybeimg{width=\linewidth}{model_comparison.png}
 \caption{Precision, recall and F1 of the four approaches on the test week.}
@@ -490,7 +501,7 @@ random forest. At 0.5 the tool flags 11,077 of the 21,926 appointments. At 0.55 
 same F1. Going up to 0.65 cuts false alarms to 1,988 but catches only 28.5\% of no-shows.
 There is no single right answer: the threshold is really the clinic's calling budget.
 
-\begin{table}[t]
+\begin{table}[!htb]
 \caption{Effect of the threshold (random forest, test week)}
 \label{tab:threshold}
 \centering
@@ -509,7 +520,7 @@ Threshold & Prec. & Recall & F1 & Flagged & False alarms \\
 \end{tabular}
 \end{table}
 
-\begin{figure}[t]
+\begin{figure}[!htb]
 \centering
 \maybeimg{width=\linewidth}{threshold_curve.png}
 \caption{Precision, recall, F1 and share of appointments flagged as the threshold moves.
@@ -517,15 +528,7 @@ The dotted line is the default, 0.55.}
 \label{fig:threshold}
 \end{figure}
 
-\IfFileExists{build/screenshots/threshold_45.png}{%
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.49\textwidth]{threshold_45.png}\hfill
-\includegraphics[width=0.49\textwidth]{threshold_65.png}
-\caption{The same week at threshold 0.45 (left) and 0.65 (right): moving the slider
-trades caught no-shows for fewer calls.}
-\label{fig:slider}
-\end{figure*}}{}
+
 
 \subsection{Where the Model Fails}
 At 0.55 the forest misses 1,389 of the 4,055 no-shows. Table~\ref{tab:lead} shows where:
@@ -534,7 +537,7 @@ booked more than two weeks ahead. Same-day no-shows are rare (4.8\%) and nothing
 data separates them from the many same-day patients who come. The missed no-shows look
 like patients who attend: booked recently, older, with a clean record.
 
-\begin{table}[t]
+\begin{table}[!htb]
 \caption{No-shows caught at 0.55, by days booked ahead}
 \label{tab:lead}
 \centering
@@ -563,7 +566,7 @@ Two or more earlier no-shows add 5.8 points. Teenagers (13--17) score 3.1 points
 and patients over 60 score 4.0 points lower. All of these match what the data showed in
 Section~IV before any model was trained.
 
-\begin{figure}[t]
+\begin{figure}[!htb]
 \centering
 \maybeimg{width=\linewidth}{shap_importance_rf.png}
 \caption{Average size of each reason (SHAP), random forest, 500 test-week appointments.
@@ -571,7 +574,7 @@ Neighbourhood, age group and weekday are each counted as one reason.}
 \label{fig:importance}
 \end{figure}
 
-\begin{figure}[t]
+\begin{figure}[!htb]
 \centering
 \maybeimg{width=\linewidth}{shap_summary_rf.png}
 \caption{Each dot is one appointment. Position: how much this feature moved its score.
@@ -603,7 +606,7 @@ booked 8 days ahead, was flagged mainly for the wait ($+8.5$) while the early 7 
 booking pulled it down ($-3.9$); this patient came, a typical false alarm near the
 threshold. Fig.~\ref{fig:examples} shows the first two.
 
-\begin{figure}[t]
+\begin{figure}[!htb]
 \centering
 \maybeimg{width=\linewidth}{explanation_high.png}\\[2pt]
 \maybeimg{width=\linewidth}{explanation_low.png}

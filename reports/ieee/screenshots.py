@@ -83,6 +83,8 @@ with sync_playwright() as p:
     shot("dashboard_full", lambda: page.screenshot(path=OUT / "dashboard_full.png", full_page=True))
 
     def explanation_panel():
+        page.set_viewport_size({"width": 1500, "height": 2600})
+        settle(page, 3)
         col = page.locator("[data-testid='stColumn']").filter(has=page.get_by_text("Why this score?")).last
         col.locator("img").last.scroll_into_view_if_needed()
         wait_for_images(page)
@@ -95,15 +97,6 @@ with sync_playwright() as p:
         col.screenshot(path=OUT / "ranked_table.png")
     shot("ranked_table", ranked_table)
 
-    def thresholds():
-        page.evaluate("document.querySelectorAll('*').forEach(e => { if (e.scrollTop) e.scrollTop = 0 }); window.scrollTo(0, 0)")
-        time.sleep(1)
-        for t in (0.45, 0.65):
-            set_threshold(page, t)
-            page.screenshot(path=OUT / f"threshold_{int(t * 100)}.png", clip={"x": 0, "y": 0, "width": 1500, "height": 520})
-        set_threshold(page, 0.55)
-        page.screenshot(path=OUT / "threshold_55.png", clip={"x": 0, "y": 0, "width": 1500, "height": 520})
-    shot("thresholds", thresholds)
 
     def overview():
         page.get_by_role("tab", name="Model overview").click()
@@ -124,7 +117,7 @@ with sync_playwright() as p:
 
     def missing_model():
         page2 = open_app(browser, 8502)
-        page2.screenshot(path=OUT / "missing_model.png", clip={"x": 0, "y": 0, "width": 1500, "height": 560})
+        page2.locator("[data-testid='stAlert']").first.screenshot(path=OUT / "missing_model.png")
     shot("missing_model", missing_model)
 
     browser.close()

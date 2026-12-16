@@ -1,7 +1,7 @@
 name: report
 
 # Runs the full project on the real data and builds the IEEE report:
-# download data -> train models -> results and figures -> run notebook 03
+# download data -> train models -> results and figures
 # -> start the dashboard and screenshot it -> compile the LaTeX report.
 on:
   workflow_dispatch:
@@ -49,10 +49,6 @@ jobs:
       - name: Results and figures
         run: python reports/ieee/results.py
 
-      - name: Run notebook 03
-        continue-on-error: true
-        run: jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=3600 notebooks/03_explainability.ipynb
-
       - name: Screenshots of the dashboard
         continue-on-error: true
         run: |
@@ -81,4 +77,3 @@ jobs:
             reports/ieee/build/
             reports/ieee/main.pdf
             reports/ieee/pytest_summary.txt
-            notebooks/03_explainability.ipynb
