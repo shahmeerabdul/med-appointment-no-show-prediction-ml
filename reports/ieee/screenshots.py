@@ -51,15 +51,29 @@ def shot(name, fn):
         traceback.print_exc()
 
 
+CURRENT = {"threshold": 0.55}  # the slider's default
+
+
 def set_threshold(page, value):
+    """Move the slider with the arrow keys (one press = 0.01)."""
     slider = page.get_by_role("slider").first
-    slider.focus()
-    current = float(slider.get_attribute("aria-valuenow"))
-    steps = round((value - current) / 0.01)
+    slider.click()  # focuses the thumb (clicking it does not move it)
+    steps = round((value - CURRENT["threshold"]) / 0.01)
     key = "ArrowRight" if steps > 0 else "ArrowLeft"
     for _ in range(abs(steps)):
         page.keyboard.press(key)
-    settle(page, 3)
+        time.sleep(0.05)
+    CURRENT["threshold"] = value
+    settle(page, 4)
+    shown = page.locator("[data-testid='stSliderThumbValue']").first.inner_text()
+    print("slider now shows", shown, "wanted", value)
+
+
+def wait_for_images(page):
+    page.wait_for_function(
+        "Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)", timeout=60_000
+    )
+    time.sleep(2)
 
 
 with sync_playwright() as p:
@@ -70,6 +84,9 @@ with sync_playwright() as p:
 
     def explanation_panel():
         col = page.locator("[data-testid='stColumn']").filter(has=page.get_by_text("Why this score?")).last
+        col.locator("img").last.scroll_into_view_if_needed()
+        wait_for_images(page)
+        col.scroll_into_view_if_needed()
         col.screenshot(path=OUT / "explanation_panel.png")
     shot("explanation_panel", explanation_panel)
 
@@ -79,6 +96,8 @@ with sync_playwright() as p:
     shot("ranked_table", ranked_table)
 
     def thresholds():
+        page.evaluate("document.querySelectorAll('*').forEach(e => { if (e.scrollTop) e.scrollTop = 0 }); window.scrollTo(0, 0)")
+        time.sleep(1)
         for t in (0.45, 0.65):
             set_threshold(page, t)
             page.screenshot(path=OUT / f"threshold_{int(t * 100)}.png", clip={"x": 0, "y": 0, "width": 1500, "height": 520})
@@ -98,6 +117,8 @@ with sync_playwright() as p:
         page.get_by_text("Logistic Regression", exact=True).click()
         settle(page, 6)
         col = page.locator("[data-testid='stColumn']").filter(has=page.get_by_text("Why this score?")).last
+        col.locator("img").last.scroll_into_view_if_needed()
+        wait_for_images(page)
         col.screenshot(path=OUT / "explanation_panel_logreg.png")
     shot("logreg", logreg)
 

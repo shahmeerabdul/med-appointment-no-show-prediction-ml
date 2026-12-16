@@ -180,7 +180,18 @@ pretty = {
 for name, title, unit in [("rf", "Random forest", "average size of effect on risk score"), ("logreg", "Logistic regression", "average size of effect (log-odds)")]:
     imp = global_importance(shap_res[name]).rename(index=lambda s: pretty.get(s, s))
     save(plot_importance(imp, title, unit, top_n=10), f"shap_importance_{name}.png")
-fig = plot_summary(shap_res["rf"], max_display=10)
+def plain(col):
+    for prefix, label in [("neighbourhood_", "clinic in "), ("weekday_", "weekday: "), ("age_group_", "age group ")]:
+        if col.startswith(prefix):
+            return label + col[len(prefix):].title()
+    return pretty.get(col, col)
+
+
+rf_plain = shap_res["rf"]
+rf_plain = type(rf_plain)(values=rf_plain.values, base_value=rf_plain.base_value,
+                          data=rf_plain.data.rename(columns=plain),
+                          feature_names=[plain(c) for c in rf_plain.feature_names], output=rf_plain.output)
+fig = plot_summary(rf_plain, max_display=10)
 save(fig, "shap_summary_rf.png")
 
 # ------------------------------------------------------------------ example appointments
