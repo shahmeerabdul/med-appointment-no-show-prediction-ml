@@ -1,0 +1,84 @@
+name: report
+
+# Runs the full project on the real data and builds the IEEE report:
+# download data -> train models -> results and figures -> run notebook 03
+# -> start the dashboard and screenshot it -> compile the LaTeX report.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["zuhaib/report"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt playwright
+          pip install -e .
+          python -m playwright install --with-deps chromium
+
+      - name: Download the dataset (public mirror, checked by hash)
+        run: |
+          curl -sSfL --retry 5 -C - -o data/raw/KaggleV2-May-2016.csv \
+            https://courses.csail.mit.edu/18.337/2017/projects/morales_manuel/datasets/KaggleV2-May-2016.csv
+          echo "9132d3e7d0246617df9041d3764f20ad6f08e7b0d9f0997fa254fc5e52eda27d  data/raw/KaggleV2-May-2016.csv" | sha256sum -c -
+
+      - name: Train the models (tuned settings from models.BEST_SETTINGS)
+        run: |
+          python - <<'EOF'
+          from noshow.data import clean, load_raw
+          from noshow.features import make_train_test
+          from noshow.models import save, train
+          df = clean(load_raw("data/raw/KaggleV2-May-2016.csv"))
+          X_train, X_test, y_train, y_test = make_train_test(df)
+          for name in ["logreg", "rf"]:
+              save(train(name, X_train, y_train), f"models/{name}.joblib")
+          EOF
+
+      - name: Tests
+        run: pytest -q | tail -3 | tee reports/ieee/pytest_summary.txt
+
+      - name: Results and figures
+        run: python reports/ieee/results.py
+
+      - name: Run notebook 03
+        continue-on-error: true
+        run: jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=3600 notebooks/03_explainability.ipynb
+
+      - name: Screenshots of the dashboard
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/empty_models
+          streamlit run app/streamlit_app.py --server.headless true --server.port 8501 > /tmp/app1.log 2>&1 &
+          NOSHOW_MODELS_DIR=/tmp/empty_models streamlit run app/streamlit_app.py --server.headless true --server.port 8502 > /tmp/app2.log 2>&1 &
+          sleep 15
+          python reports/ieee/screenshots.py
+          tail -20 /tmp/app1.log /tmp/app2.log
+
+      - name: Build the PDF
+        if: hashFiles('reports/ieee/main.tex') != ''
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq texlive-latex-recommended texlive-latex-extra texlive-publishers texlive-fonts-recommended > /dev/null
+          cd reports/ieee
+          pdflatex -interaction=nonstopmode -halt-on-error main.tex > /dev/null || (tail -40 main.log; exit 1)
+          pdflatex -interaction=nonstopmode -halt-on-error main.tex > /dev/null
+          grep -E "Overfull|undefined" main.log | head -20 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-build
+          path: |
+            reports/ieee/build/
+            reports/ieee/main.pdf
+            reports/ieee/pytest_summary.txt
+            notebooks/03_explainability.ipynb
