@@ -1,0 +1,712 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+\usepackage{xcolor}
+\graphicspath{{build/figures/}{build/screenshots/}}
+% Let figures sit near their text instead of piling up at the end.
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\bottomfraction}{0.9}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\dbltopfraction}{0.95}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\setcounter{topnumber}{4}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{6}
+\setcounter{dbltopnumber}{3}
+
+% Use a picture only if the build produced it, so one missing screenshot never stops the PDF.
+\newcommand{\maybeimg}[2]{\IfFileExists{build/screenshots/#2}{\includegraphics[#1]{#2}}{\IfFileExists{build/figures/#2}{\includegraphics[#1]{#2}}{\fbox{\parbox{0.9\linewidth}{\centering\small [#2 not available]}}}}}
+
+\begin{document}
+
+\title{Predicting Missed Medical Appointments:\\ A Risk List with Reasons for Clinic Staff\\[4pt]
+{\normalsize CS351 Artificial Intelligence -- Semester Project -- GIK Institute, Topi}\\[2pt]
+{\small Source code: \url{https://github.com/shahmeerabdul/med-appointment-no-show-prediction-ml}}}
+
+\author{%
+\IEEEauthorblockN{Muhammad Khuzaim}
+\IEEEauthorblockA{\textit{Faculty of Computer Science}\\
+\textit{GIK Institute, Topi, Pakistan}\\
+Student ID 2024421}
+\and
+\IEEEauthorblockN{Shahmeer Abdullah}
+\IEEEauthorblockA{\textit{Faculty of Computer Science}\\
+\textit{GIK Institute, Topi, Pakistan}\\
+Student ID 2024576}
+\and
+\IEEEauthorblockN{Zuhaib Akhtar}
+\IEEEauthorblockA{\textit{Faculty of Computer Science}\\
+\textit{GIK Institute, Topi, Pakistan}\\
+Student ID 2024691}
+}
+
+\maketitle
+
+\begin{abstract}
+About one in five medical appointments ends with the patient simply not turning up. The
+clinic loses the slot, the doctor sits idle, and another patient waits longer. We built a
+tool that gives every upcoming appointment a risk score, ranks the day's list from most to
+least likely to be missed, and says in plain words why each appointment scored the way it
+did, for example ``booked 42 days ahead'' or ``missed 10 earlier appointments''. We used
+110,527 real appointments from Vit\'{o}ria, Brazil, trained on the first five weeks and
+tested on the last week, which the models never saw. A random forest caught 79.2\% of the
+missed appointments in the test week, against 29.8\% for a simple hand-written rule, and
+scored 0.424 on F1 (a single number that balances the two kinds of mistake) against the
+rule's 0.276. A slider lets staff pick how many patients to call; at our recommended
+setting of 0.55 the tool flags 8,525 of 21,926 appointments and catches 65.7\% of the
+no-shows. How far ahead the appointment was booked matters far more than anything else.
+\end{abstract}
+
+\begin{IEEEkeywords}
+missed appointments, no-show prediction, random forest, logistic regression, uneven
+classes, decision threshold, SHAP explanations, dashboard, software engineering
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Clinics book a fixed number of patients per day. When a patient does not come, that slot
+is wasted: it is too late to give it to someone else. In the data we used, 20.2\% of all
+appointments were missed.
+
+Clinics already try two things: reminding patients and booking a few extra patients to
+cover the gaps. Both work better when the clinic knows \emph{which} appointments are
+likely to be missed. Without that, everyone gets the same reminder, and extra bookings
+are a guess. Our tool gives that missing piece of information.
+
+A score on its own is not enough. A receptionist deciding whom to call will not trust a
+number they cannot understand, and the right action depends on the reason. A patient who
+booked six weeks ago needs a reminder; a patient who has missed their last ten visits may
+need a different conversation. So every score in our tool comes with its reasons.
+
+\subsection{Objectives}
+From our proposal, the system should:
+\begin{enumerate}
+\item give every upcoming appointment a risk score, using only what is known before the
+appointment day;
+\item rank the schedule by that score, with filters for date and neighbourhood;
+\item let staff choose a cut-off (threshold) for who gets flagged, and show what that
+choice costs in missed no-shows and wasted calls;
+\item explain each score in plain words;
+\item beat simple rules that a clinic could use without any machine learning.
+\end{enumerate}
+
+\subsection{Our Contribution}
+We split the data by date, not at random, so the test week truly lies in the ``future''
+of the training data, and we built each patient's attendance history only from earlier
+days. We compared two trained models with two simple baselines on the same unseen week.
+We then built a dashboard that staff could use, with a slider for the threshold and a
+plain-language explanation for every appointment, and we tested it automatically on
+every change.
+
+\section{Related Work}
+
+Dantas \emph{et al.} reviewed published research on no-shows and found that a patient's
+past attendance and the time between booking and appointment come up again and again as
+important factors \cite{dantas2018}. Kheirkhah \emph{et al.} studied no-shows at a US
+veterans' medical centre and estimated their cost to the hospital \cite{kheirkhah2016}.
+Alaeddini \emph{et al.} predicted the chance of a no-show from each patient's own
+attendance record \cite{alaeddini2011}. These studies explain \emph{why} no-shows matter
+and which factors predict them, but they stop at the model.
+
+Our dataset is the public ``Medical Appointment No Shows'' collection on Kaggle
+\cite{kaggle2016}. Our models come from the scikit-learn library \cite{sklearn}: logistic
+regression and the random forest of Breiman \cite{breiman2001}. Because only one
+appointment in five is missed, we also tried SMOTE, which creates extra artificial
+examples of the rare group \cite{chawla2002, imblearn}. When one group is rare, a model
+can look accurate while catching nobody, so we judge models by precision and recall, as
+Saito and Rehmsmeier recommend for such cases \cite{saito2015}. To explain single
+predictions we use SHAP \cite{lundberg2017}, and its fast exact version for tree models
+\cite{lundberg2020}. Table~\ref{tab:related} shows where our work sits.
+
+\begin{table}[!htb]
+\caption{Comparison of this work with some earlier studies}
+\label{tab:related}
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.29\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+Study & Data & Focus \\
+\midrule
+Dantas \emph{et al.} \cite{dantas2018} & published studies & what predicts no-shows \\
+Kheirkhah \emph{et al.} \cite{kheirkhah2016} & one US medical centre & how common and costly no-shows are \\
+Alaeddini \emph{et al.} \cite{alaeddini2011} & clinic records & chance of a no-show from past attendance \\
+\textbf{This work} & 110,527 appointments, Brazil & ranked list, chosen cut-off, a reason for every score, working tool \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Requirements and System Architecture}
+
+\subsection{Requirements}
+Besides the objectives in Section~I, the system had to meet these requirements:
+\begin{itemize}
+\item \emph{No peeking at the future:} a prediction may only use what was known before
+the appointment day. The test week must come after all training data.
+\item \emph{Honest scoring:} the test week is used once, at the end, never to tune
+anything.
+\item \emph{Robustness:} if the model file or the data is missing, the dashboard must say
+exactly what is missing and how to fix it, instead of crashing.
+\item \emph{Maintainability:} the three parts of the project talk to each other only
+through a small, agreed set of functions.
+\item \emph{Reproducibility:} anyone can rebuild every number in this report from the
+repository with a few commands.
+\item \emph{Privacy:} the dataset is public and anonymised; nothing is sent anywhere.
+\end{itemize}
+
+\subsection{Architecture}
+
+\begin{figure}[!htb]
+\centering
+\footnotesize
+\setlength{\fboxsep}{3pt}
+\fbox{\parbox{0.92\linewidth}{\centering Kaggle CSV file (110,527 appointments)}}\\[-1pt]
+$\downarrow$\\[-1pt]
+\fbox{\parbox{0.92\linewidth}{\centering Clean: remove impossible and duplicate rows}}\\[-1pt]
+$\downarrow$\\[-1pt]
+\fbox{\parbox{0.92\linewidth}{\centering Build 106 features (lead time, age, SMS, history, \ldots)\\and split by date: 5 weeks to learn, 1 week to test}}\\[-1pt]
+$\downarrow$\\[-1pt]
+\fbox{\parbox{0.92\linewidth}{\centering Train logistic regression and random forest; save to disk}}\\[-1pt]
+$\downarrow$\\[-1pt]
+\fbox{\parbox{0.92\linewidth}{\centering Score every test-week appointment; risk $\geq$ threshold?\\ yes $\rightarrow$ flag for a reminder call}}\\[-1pt]
+$\downarrow$\\[-1pt]
+\fbox{\parbox{0.92\linewidth}{\centering Dashboard: ranked list, filters, threshold slider,\\ reasons in plain words for the chosen appointment}}
+\caption{How the system works, from the raw file to the dashboard.}
+\label{fig:pipeline}
+\end{figure}
+
+Fig.~\ref{fig:pipeline} shows the whole pipeline. The work is split into three layers,
+one per team member. \emph{Data} (\texttt{data.py}, \texttt{features.py},
+\texttt{baselines.py}) loads, cleans and splits the appointments and builds the features.
+\emph{Models} (\texttt{models.py}, \texttt{evaluate.py}, \texttt{threshold.py}) trains,
+saves and scores the models. \emph{Presentation} (\texttt{explain.py} and
+\texttt{app/streamlit\_app.py}) explains each score and shows everything in a web
+dashboard built with Streamlit \cite{streamlit}. The three layers agreed on a few function
+names in week 10, so each person could start straight away using fake data, and a test
+checks that those names never change by accident.
+
+\section{Data}
+
+\subsection{Source}
+The dataset holds 110,527 appointments from public clinics in Vit\'{o}ria, Brazil,
+between 29 April and 8 June 2016 \cite{kaggle2016}. For each appointment we know the
+patient's age and sex, the neighbourhood of the clinic, whether the patient is on the
+\emph{Bolsa Fam\'{\i}lia} welfare programme, four health conditions, whether an SMS
+reminder was sent, when the appointment was booked and for which day, and whether the
+patient came. There are 62,298 different patients and 81 neighbourhoods.
+
+\subsection{Cleaning}
+We removed rows that cannot be right (Table~\ref{tab:data}): one patient with a negative
+age, five appointments dated before the day they were booked, and 618 duplicate rows that
+were identical in every field except the appointment number. That left 109,903
+appointments.
+
+\subsection{Not Peeking at the Future}
+\emph{Split by date.} Splitting at random would let the model learn from Friday and be
+tested on the Thursday before it. Instead, every appointment up to 1 June 2016 is used
+for learning (87,977 appointments) and the week of 2--8 June is kept for testing (21,926
+appointments, 20\% of the data). The cut falls between two days, so no day is split.
+
+\emph{Patient history from earlier days only.} A patient's number of earlier appointments
+and earlier no-shows counts only days \emph{before} the appointment, never the same day
+or later. These counts are built on the whole dataset before splitting, so a test-week
+appointment can still see the patient's history from the training weeks.
+
+\begin{table}[!htb]
+\caption{The data after cleaning and splitting}
+\label{tab:data}
+\centering
+\footnotesize
+\begin{tabular}{@{}lr@{}}
+\toprule
+Item & Value \\
+\midrule
+Appointments in the file & 110,527 \\
+\quad removed: negative age & 1 \\
+\quad removed: appointment before booking & 5 \\
+\quad removed: duplicate rows & 618 \\
+Appointments used & 109,903 \\
+Learning period (29 Apr -- 1 Jun) & 87,977, 20.5\% missed \\
+Test week (2 -- 8 Jun) & 21,926, 18.5\% missed \\
+Features per appointment & 106 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{What the Data Shows}
+Looking only at the learning period, three patterns stand out. First, the longer the
+wait, the more likely a no-show (Fig.~\ref{fig:lead}): same-day appointments, which are
+35\% of all bookings, are missed only 4.8\% of the time, against about 33\% for
+appointments booked more than two weeks ahead. Second, history matters: patients with no
+earlier no-show miss 19.6\% of appointments, with one earlier no-show 25.8\%, and with two
+or more 34.2\%. Third, SMS reminders look harmful at first sight: patients who got an SMS
+missed 28.0\% of appointments, against 17.4\% for those who did not. This is misleading.
+An SMS is only sent when the appointment is at least three days away, and those
+appointments are missed more often anyway. Comparing patients with the \emph{same} wait,
+an SMS lowers the no-show rate by 3 to 8 percentage points. Statisticians call this
+Simpson's paradox \cite{simpson1951}.
+
+\begin{figure}[!htb]
+\centering
+\maybeimg{width=\linewidth}{noshow_by_lead.png}
+\caption{Share of appointments missed, by days between booking and appointment (learning
+period).}
+\label{fig:lead}
+\end{figure}
+
+The 106 features are: the number of days booked ahead, the hour of booking, the weekday,
+the age and age group, sex, welfare enrolment, four health conditions, SMS, the three
+history counts, and one yes/no column for each of the 81 neighbourhoods.
+
+\section{Methodology}
+
+\subsection{Baselines}
+A model is only useful if it beats something simple. Our first baseline always answers
+``the patient will come''. Our second is a rule a clinic could write by hand: flag the
+appointment if no SMS was sent and it was booked at least one day ahead (the number of
+days was chosen on the learning period).
+
+\subsection{Logistic Regression}
+Logistic regression gives each feature a weight, adds them up and turns the total into a
+score between 0 and 1. It is simple and easy to read. The features are first rescaled to
+the same range so that no feature counts more just because its numbers are bigger.
+
+\subsection{Random Forest}
+A random forest is a group of 300 decision trees, each a long series of yes/no questions
+(``booked more than 10 days ahead?''). Each tree sees a slightly different sample of the
+data, and the forest averages their answers \cite{breiman2001}. Unlike logistic
+regression, it can learn that two things together matter more than each alone, for
+example a long wait \emph{and} no reminder.
+
+\subsection{Handling Uneven Groups}
+Because four out of five patients come, a model can score 80\% accuracy by predicting
+that everyone comes, and catch nobody. We tried three fixes: doing nothing, telling the
+model that a missed appointment counts more (class weights), and SMOTE, which makes up
+extra examples of missed appointments \cite{chawla2002}. SMOTE runs only inside the
+learning part of each check, so made-up examples never reach the data the model is
+checked on. Table~\ref{tab:imbalance} shows the result on the learning period, using
+three-fold cross-checking. Doing nothing failed completely. We kept SMOTE for logistic
+regression and class weights for the forest, then tuned each model's settings the same
+way (Table~\ref{tab:setup}).
+
+\begin{table}[!htb]
+\caption{Fixes for uneven groups (F1, learning period, 3 folds)}
+\label{tab:imbalance}
+\centering
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Model & Nothing & Class weights & SMOTE \\
+\midrule
+Logistic regression & 0.062 & 0.420 & \textbf{0.423} \\
+Random forest & 0.000 & \textbf{0.457} & 0.378 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!htb]
+\caption{Final settings}
+\label{tab:setup}
+\centering
+\footnotesize
+\begin{tabular}{@{}ll@{}}
+\toprule
+Setting & Value \\
+\midrule
+Logistic regression & rescaled features, SMOTE, $C=0.1$ \\
+Random forest & 300 trees, class weights, leaf size 10, no depth limit \\
+Tuning & grid search, 3 folds, scored on F1 \\
+Default threshold & 0.55 (chosen on the learning period) \\
+Random seed & 42 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Measuring Success}
+For a clinic, two questions matter. Of the patients we flag, how many really miss their
+appointment? That is \emph{precision}. Of all the patients who miss, how many did we
+flag? That is \emph{recall}. With TP the missed appointments we flagged, FP the flagged
+patients who came anyway (``false alarms'') and FN the missed appointments we did not
+flag:
+\begin{equation}
+\text{precision} = \frac{TP}{TP+FP}, \qquad \text{recall} = \frac{TP}{TP+FN}.
+\end{equation}
+F1 combines both into one number, which is high only when both are high:
+\begin{equation}
+F_1 = \frac{2 \cdot \text{precision} \cdot \text{recall}}{\text{precision} + \text{recall}}.
+\end{equation}
+We also report ROC-AUC, which measures how well the scores \emph{rank} patients
+(0.5 is a coin toss, 1.0 is perfect).
+
+\subsection{Choosing the Threshold}
+A model gives a score; the clinic decides from which score it calls. A low threshold
+catches more no-shows but means more calls to patients who would have come anyway. We
+picked 0.55 on the learning period, because it keeps the same F1 as the usual 0.5 with
+fewer false alarms. Picking it on the test week would have made our results look better
+than they are.
+
+\subsection{Explaining Each Score}
+To explain a score we use SHAP \cite{lundberg2017}. It starts from the score of an
+average appointment and gives each feature a share of the difference between that and
+this appointment's score. The shares always add up exactly:
+\begin{equation}
+\text{score} = \text{average score} + \sum_{i} \text{share}_i .
+\end{equation}
+A positive share pushes the risk up, a negative one pushes it down. For logistic
+regression the shares are in log-odds (the scale the model adds on); for the random
+forest they are in risk-score points. For the forest we use the exact fast method for
+trees \cite{lundberg2020}. The 81 neighbourhood columns are added into one
+``neighbourhood'' share, and each share is turned into a short sentence such as ``Booked
+42 days ahead'' or ``No SMS reminder''.
+
+\section{Implementation}
+
+The project is written in Python with pandas, scikit-learn \cite{sklearn},
+imbalanced-learn \cite{imblearn}, SHAP, matplotlib and Streamlit \cite{streamlit}. We used
+Git and GitHub, and GitHub Actions to run the tests and to rebuild every result, figure
+and screenshot in this report on a clean Linux machine from the raw data.
+
+\subsection{Explanation Module}
+The function \texttt{explain(model, X\_row)} returns every feature's share for one
+appointment, largest first. It detects the model type by itself: for logistic regression
+it applies the same rescaling as the model and skips SMOTE (which only acts while
+learning); for the forest it explains the trees directly. On the test week the shares
+added up to the model's own output with a largest error of $7.8\times10^{-7}$ for the
+forest and $1.8\times10^{-15}$ for logistic regression. Explaining one appointment takes
+about 0.8 seconds with the forest and under a millisecond with logistic regression.
+
+\subsection{Dashboard}
+
+\begin{figure*}[!t]
+\centering
+\maybeimg{width=0.92\textwidth}{dashboard_full.png}
+\caption{The dashboard on the real test week with the random forest. Left: model choice,
+date and neighbourhood filters and the threshold slider. Top: how many appointments are
+flagged at 0.55 and how good those flags are. Bottom: the ranked list and the reasons for
+the selected appointment.}
+\label{fig:dashboard}
+\end{figure*}
+
+The dashboard (Fig.~\ref{fig:dashboard}) shows the test week as if it were next week's
+schedule, sorted from highest to lowest risk. Staff can filter by date and neighbourhood
+and choose the model. Because the test week is in the past, the dashboard can also show
+how good the flags were: the number flagged, precision, recall and false alarms update
+straight away when the slider moves. Selecting an appointment opens its reasons
+(Fig.~\ref{fig:panel}): the score, the rank, whether it is flagged, and the six biggest
+reasons with an arrow up (raises risk) or down (lowers risk) and their size.
+
+\begin{figure}[!htb]
+\centering
+\maybeimg{width=\linewidth,height=0.55\textheight,keepaspectratio}{explanation_panel.png}
+\caption{Reasons for the highest-risk appointment of the week.}
+\label{fig:panel}
+\end{figure}
+
+If the model file or the data file is missing, the dashboard does not crash. It names the
+missing file, says how to create it, and switches to a clearly labelled demo mode with
+made-up appointments (Fig.~\ref{fig:missing}). The same demo mode let us build the
+dashboard before the real model was ready.
+
+\begin{figure}[!htb]
+\centering
+\maybeimg{width=\linewidth}{missing_model.png}
+\caption{Message shown when the model file is missing.}
+\label{fig:missing}
+\end{figure}
+
+\subsection{Testing and Teamwork}
+There are 53 automated tests (Table~\ref{tab:tests}), all run on every change by GitHub
+Actions. They use small hand-made data, so they need neither the dataset nor a trained
+model and finish in about 12 seconds. Nobody pushed straight to the main branch: every
+change went through a pull request on a personal branch. The dataset and the trained
+models are never stored in the repository.
+
+\begin{table}[!htb]
+\caption{Automated tests (53 in total)}
+\label{tab:tests}
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.28\linewidth}c>{\raggedright\arraybackslash}p{0.5\linewidth}@{}}
+\toprule
+Area & Tests & What they check \\
+\midrule
+Data, features, baselines & 20 & cleaning rules, split by date, history uses earlier days only, agreed function names \\
+Models and evaluation & 17 & training, SMOTE only while learning, save and load, scores, thresholds \\
+Explanations and dashboard & 16 & shares add up to the score, sorting, plain words, dashboard starts, missing-model message \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Reproduction Steps}
+From the repository folder, with the CSV file in \texttt{data/raw/}:
+{\footnotesize
+\begin{verbatim}
+pip install -r requirements.txt
+pip install -e .
+jupyter nbconvert --to notebook --execute \
+    notebooks/02_modelling.ipynb
+python -m pytest
+python reports/ieee/results.py
+streamlit run app/streamlit_app.py
+\end{verbatim}
+}
+\noindent The modelling notebook writes the two model files; \texttt{results.py} recomputes
+every number and figure in this report.
+
+\section{Experiments and Results}
+
+\subsection{Overall Comparison}
+Table~\ref{tab:results} and Fig.~\ref{fig:compare} show all four approaches on the test
+week, at the usual threshold of 0.5. The ``always come'' baseline has the best accuracy,
+81.5\%, and catches nobody, which is why accuracy is the wrong measure here. The hand
+rule catches 29.8\% of no-shows. Logistic regression catches 65.8\%, and the random forest
+79.2\%, with the best F1 (0.424) and the best ranking (ROC-AUC 0.737). Both trained models
+clearly beat the rule's F1 of 0.276.
+
+\begin{table}[!htb]
+\caption{Results on the test week (threshold 0.5)}
+\label{tab:results}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Model & Acc. & Prec. & Recall & F1 & ROC-AUC \\
+\midrule
+Always ``will come'' & 0.815 & 0.000 & 0.000 & 0.000 & 0.500 \\
+Hand rule & 0.711 & 0.257 & 0.298 & 0.276 & 0.552 \\
+Logistic regression & 0.636 & 0.288 & 0.658 & 0.401 & 0.684 \\
+\textbf{Random forest} & 0.603 & \textbf{0.290} & \textbf{0.792} & \textbf{0.424} & \textbf{0.737} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htb]
+\centering
+\maybeimg{width=\linewidth}{model_comparison.png}
+\caption{Precision, recall and F1 of the four approaches on the test week.}
+\label{fig:compare}
+\end{figure}
+
+\subsection{The Threshold in Practice}
+Table~\ref{tab:threshold} and Fig.~\ref{fig:threshold} show what the slider does with the
+random forest. At 0.5 the tool flags 11,077 of the 21,926 appointments. At 0.55 it flags
+8,525, still catches 65.7\% of no-shows, and makes 2,007 fewer pointless calls, with the
+same F1. Going up to 0.65 cuts false alarms to 1,988 but catches only 28.5\% of no-shows.
+There is no single right answer: the threshold is really the clinic's calling budget.
+
+\begin{table}[!htb]
+\caption{Effect of the threshold (random forest, test week)}
+\label{tab:threshold}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+Threshold & Prec. & Recall & F1 & Flagged & False alarms \\
+\midrule
+0.45 & 0.274 & 0.884 & 0.419 & 13,072 & 9,486 \\
+0.50 & 0.290 & 0.792 & 0.424 & 11,077 & 7,866 \\
+\textbf{0.55} & \textbf{0.313} & \textbf{0.657} & \textbf{0.424} & \textbf{8,525} & \textbf{5,859} \\
+0.60 & 0.341 & 0.488 & 0.401 & 5,811 & 3,832 \\
+0.65 & 0.367 & 0.285 & 0.321 & 3,142 & 1,988 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htb]
+\centering
+\maybeimg{width=\linewidth}{threshold_curve.png}
+\caption{Precision, recall, F1 and share of appointments flagged as the threshold moves.
+The dotted line is the default, 0.55.}
+\label{fig:threshold}
+\end{figure}
+
+
+
+\subsection{Where the Model Fails}
+At 0.55 the forest misses 1,389 of the 4,055 no-shows. Table~\ref{tab:lead} shows where:
+it catches only 19\% of no-shows on same-day appointments but over 80\% on appointments
+booked more than two weeks ahead. Same-day no-shows are rare (4.8\%) and nothing in the
+data separates them from the many same-day patients who come. The missed no-shows look
+like patients who attend: booked recently, older, with a clean record.
+
+\begin{table}[!htb]
+\caption{No-shows caught at 0.55, by days booked ahead}
+\label{tab:lead}
+\centering
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Booked ahead & No-shows & Caught & Share caught \\
+\midrule
+Same day & 302 & 57 & 0.19 \\
+1--3 days & 700 & 317 & 0.45 \\
+4--7 days & 714 & 416 & 0.58 \\
+8--14 days & 538 & 400 & 0.74 \\
+15--30 days & 1,117 & 922 & 0.83 \\
+Over 30 days & 684 & 554 & 0.81 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{What Drives the Scores}
+We explained 500 randomly chosen test-week appointments with SHAP.
+Fig.~\ref{fig:importance} shows the average size of each reason for the random forest.
+Days booked ahead is by far the largest, with an average effect of 14.5 points on the
+risk score, against 2.4 for the next one, age. A same-day booking pulls the score down by
+25.8 points on average, and a booking more than two weeks ahead pushes it up by 10.7.
+Two or more earlier no-shows add 5.8 points. Teenagers (13--17) score 3.1 points higher
+and patients over 60 score 4.0 points lower. All of these match what the data showed in
+Section~IV before any model was trained.
+
+\begin{figure}[!htb]
+\centering
+\maybeimg{width=\linewidth}{shap_importance_rf.png}
+\caption{Average size of each reason (SHAP), random forest, 500 test-week appointments.
+Neighbourhood, age group and weekday are each counted as one reason.}
+\label{fig:importance}
+\end{figure}
+
+\begin{figure}[!htb]
+\centering
+\maybeimg{width=\linewidth}{shap_summary_rf.png}
+\caption{Each dot is one appointment. Position: how much this feature moved its score.
+Colour: the feature's value (red high, blue low). Long waits (red) push risk up.}
+\label{fig:summary}
+\end{figure}
+
+Fig.~\ref{fig:summary} shows the direction of each effect. One result needs care: in the
+forest, receiving an SMS \emph{raises} the score slightly (by 1.6 points on average).
+The model has learned the misleading overall pattern from Section~IV, because SMS goes
+only to long-wait appointments. This does not mean that SMS reminders cause no-shows, and
+it is a good example of why explanations must be read as ``what the model noticed'', not
+as cause and effect.
+
+The two models lean on different things. For logistic regression, neighbourhood is the
+second biggest reason after days booked ahead; for the forest it is only seventh. The
+forest's own built-in importance also places neighbourhood second, while SHAP places it
+seventh, because built-in importance tends to favour features that are spread over many
+columns or values.
+
+\subsection{Three Example Appointments}
+The highest-risk appointment of the week (score 0.86) was booked 42 days ahead by a
+43-year-old patient who had missed 10 of 11 earlier appointments; the patient did not
+come. Its biggest reasons were the long wait ($+10.0$ points), the 10 missed appointments
+($+9.5$) and the 91\% missed share ($+8.4$). The lowest-risk appointment (0.04) was a
+same-day booking ($-24.7$ points) by a 52-year-old with 49 earlier appointments
+($-8.5$); the patient came. An appointment just at the 0.55 cut-off, for a six-year-old
+booked 8 days ahead, was flagged mainly for the wait ($+8.5$) while the early 7 a.m.
+booking pulled it down ($-3.9$); this patient came, a typical false alarm near the
+threshold. Fig.~\ref{fig:examples} shows the first two.
+
+\begin{figure}[!htb]
+\centering
+\maybeimg{width=\linewidth}{explanation_high.png}\\[2pt]
+\maybeimg{width=\linewidth}{explanation_low.png}
+\caption{Top reasons for the highest-risk (top) and lowest-risk (bottom) appointments.
+Red raises the risk, blue lowers it; units are risk-score points.}
+\label{fig:examples}
+\end{figure}
+
+\section{Discussion}
+
+The trained models are less \emph{accurate} than doing nothing, yet far more useful.
+Accuracy rewards a model that never flags anyone; a clinic needs one that finds the
+patients worth calling. The random forest beat logistic regression mainly because it can
+combine factors, such as a long wait together with a poor history.
+
+The most useful output for a clinic is not one number but the trade-off in
+Table~\ref{tab:threshold}. A clinic with time for 3,000 calls a week and one with time for
+10,000 should use different thresholds, and the slider lets them see the cost before
+choosing. The explanations make the list usable: staff can see at a glance whether a
+patient is flagged for a long wait, which a reminder can help with, or for a long history
+of missed visits, which may need a different approach.
+
+\subsection{Threats to Validity}
+\emph{Internal.} All model settings and the threshold were chosen on the learning period
+only. The models were trained once with one random seed, so another seed could move the
+numbers slightly.
+\emph{External.} All data comes from one Brazilian city over six weeks in 2016. Clinics in
+Pakistan may behave differently. \emph{Construct.} We measure whether the model finds
+no-shows, not whether calling those patients actually makes them come.
+
+\subsection{Safety and Ethics}
+A risk score could be misused, for example to refuse appointments to ``risky'' patients
+or to give them worse slots. The tool is meant only to decide whom to remind. Some
+features, such as neighbourhood and welfare enrolment, are linked to income, so a high
+score must never be used against a patient. The scores rank patients; they are not
+exact probabilities, because the forest was trained to treat both groups as equally
+important (its average appointment scores about 0.50, while only 18.5\% are missed).
+
+\subsection{Lessons Learned}
+First, splitting by date and building history only from earlier days was essential;
+a random split would have made the results look better than they would be in a real
+clinic. Second, accuracy is the wrong yardstick when one outcome is rare. Third,
+explanations catch problems that numbers hide, such as the SMS effect above. Fourth,
+agreeing on a few function names early let three people work in parallel without
+waiting for each other.
+
+\section{Limitations}
+The data covers six weeks in one city. Same-day no-shows are hard to predict because
+nothing in the data explains them. A patient's history is short, since the data starts in
+late April. We assume that, on the day before each appointment, the clinic already knows
+which earlier appointments were kept; when the whole test week is scored at once, a few
+history counts use days that would not yet have happened. The scores are not calibrated
+probabilities. SHAP on the random forest takes almost a second per appointment, which is
+fine for one appointment but slow for thousands.
+
+\section{Conclusion and Future Work}
+We built a working tool that ranks upcoming appointments by the risk of a no-show, lets
+staff choose how many patients to call, and explains every score in plain words. On an
+unseen week the random forest caught 79.2\% of no-shows at the usual threshold (F1 0.424),
+compared with 29.8\% (F1 0.276) for a simple rule, and how far ahead an appointment was
+booked was by far the strongest sign. Next steps are to turn the scores into true
+probabilities, test the tool on newer data or data from another city, including Pakistan,
+and run a trial to measure whether calling the flagged patients really reduces no-shows.
+
+\section*{Acknowledgment and AI-Assistance Disclosure}
+Claude by Anthropic was used to help write the explanation module, the dashboard, the
+automated build of results and screenshots, and to draft and format this report. All
+results in this report come from running the project's code on the real dataset. The
+discussion and conclusions are presented on behalf of the project team.
+
+\begin{thebibliography}{99}
+\bibitem{kaggle2016} J. Hoppen, ``Medical Appointment No Shows,'' Kaggle dataset, 2016. [Online]. Available: \url{https://www.kaggle.com/datasets/joniarroba/noshowappointments}
+\bibitem{dantas2018} L. F. Dantas, J. L. Fleck, F. L. Cyrino Oliveira, and S. Hamacher, ``No-shows in appointment scheduling -- a systematic literature review,'' \emph{Health Policy}, vol. 122, no. 4, pp. 412--421, 2018.
+\bibitem{kheirkhah2016} P. Kheirkhah, Q. Feng, L. M. Travis, S. Tavakoli-Tabasi, and A. Sharafkhaneh, ``Prevalence, predictors and economic consequences of no-shows,'' \emph{BMC Health Serv. Res.}, vol. 16, art. 13, 2016.
+\bibitem{alaeddini2011} A. Alaeddini, K. Yang, C. Reddy, and S. Yu, ``A probabilistic model for predicting the probability of no-show in hospital appointments,'' \emph{Health Care Manag. Sci.}, vol. 14, no. 2, pp. 146--157, 2011.
+\bibitem{breiman2001} L. Breiman, ``Random forests,'' \emph{Mach. Learn.}, vol. 45, no. 1, pp. 5--32, 2001.
+\bibitem{chawla2002} N. V. Chawla, K. W. Bowyer, L. O. Hall, and W. P. Kegelmeyer, ``SMOTE: Synthetic minority over-sampling technique,'' \emph{J. Artif. Intell. Res.}, vol. 16, pp. 321--357, 2002.
+\bibitem{lundberg2017} S. M. Lundberg and S.-I. Lee, ``A unified approach to interpreting model predictions,'' in \emph{Proc. NeurIPS}, 2017, pp. 4765--4774.
+\bibitem{lundberg2020} S. M. Lundberg \emph{et al.}, ``From local explanations to global understanding with explainable AI for trees,'' \emph{Nat. Mach. Intell.}, vol. 2, no. 1, pp. 56--67, 2020.
+\bibitem{sklearn} F. Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011.
+\bibitem{imblearn} G. Lema\^{\i}tre, F. Nogueira, and C. K. Aridas, ``Imbalanced-learn: A Python toolbox to tackle the curse of imbalanced datasets in machine learning,'' \emph{J. Mach. Learn. Res.}, vol. 18, no. 17, pp. 1--5, 2017.
+\bibitem{saito2015} T. Saito and M. Rehmsmeier, ``The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets,'' \emph{PLoS ONE}, vol. 10, no. 3, e0118432, 2015.
+\bibitem{simpson1951} E. H. Simpson, ``The interpretation of interaction in contingency tables,'' \emph{J. R. Stat. Soc. B}, vol. 13, no. 2, pp. 238--241, 1951.
+\bibitem{streamlit} Streamlit, ``Streamlit: a faster way to build and share data apps.'' [Online]. Available: \url{https://streamlit.io}
+\end{thebibliography}
+
+\section*{Appendix: Contribution Statement}
+The roles below were agreed by the team at the start of the project.
+
+\emph{Muhammad Khuzaim (2024421), models and evaluation:} logistic regression and random
+forest pipelines, handling uneven groups with class weights and SMOTE, tuning, the
+evaluation and threshold functions, the results, threshold and error analysis, and the
+modelling notebook.
+
+\emph{Shahmeer Abdullah (2024576), data and baselines:} creating the repository, loading
+and cleaning the data, the split by date, the leak-free history features, the two
+baselines, the data exploration notebook and the README.
+
+\emph{Zuhaib Akhtar (2024691), explanations and dashboard:} the SHAP explanation module,
+the plain-language reasons, the Streamlit dashboard, joining the three parts into one app,
+the automated tests for these parts, the screenshots and the demo.
+
+\end{document}
