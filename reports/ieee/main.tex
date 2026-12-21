@@ -199,7 +199,7 @@ between 29 April and 8 June 2016 \cite{kaggle2016}. For each appointment we know
 patient's age and sex, the neighbourhood of the clinic, whether the patient is on the
 \emph{Bolsa Fam\'{\i}lia} welfare programme, four health conditions, whether an SMS
 reminder was sent, when the appointment was booked and for which day, and whether the
-patient came. There are 62,298 different patients and 81 neighbourhoods.
+patient came. There are 62,299 different patients and 81 neighbourhoods.
 
 \subsection{Cleaning}
 We removed rows that cannot be right (Table~\ref{tab:data}): one patient with a negative
@@ -672,7 +672,9 @@ probabilities, test the tool on newer data or data from another city, including 
 and run a trial to measure whether calling the flagged patients really reduces no-shows.
 
 \section*{Acknowledgment and AI-Assistance Disclosure}
-Claude by Anthropic was used to help write the explanation module, the dashboard, the
+Claude by Anthropic was used to help write the data loading and cleaning code, the
+history features and the split by date, the two baselines, the data exploration
+notebook and the README, as well as the explanation module, the dashboard, the
 automated build of results and screenshots, and to draft and format this report. All
 results in this report come from running the project's code on the real dataset. The
 discussion and conclusions are presented on behalf of the project team.
