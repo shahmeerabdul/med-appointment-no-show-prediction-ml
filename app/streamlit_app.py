@@ -58,6 +58,7 @@ from noshow.explain import (  # noqa: E402
 from noshow.threshold import threshold_curve  # noqa: E402
 
 MODEL_KEYS = {"Random Forest": "rf", "Logistic Regression": "logreg"}
+NO_MODEL_LABEL = "Not selected"
 DEFAULT_THRESHOLD = 0.55  # recommended in notebooks/02_modelling.ipynb
 TOP_FACTORS = 6
 FIGURES = ROOT / "reports" / "figures"
@@ -400,7 +401,13 @@ def main() -> None:
 
     with st.sidebar:
         st.header("Model")
-        model_label = st.radio("Model", list(MODEL_KEYS), label_visibility="collapsed")
+        model_label = st.radio(
+            "Model", [*MODEL_KEYS, NO_MODEL_LABEL], label_visibility="collapsed"
+        )
+
+    if model_label == NO_MODEL_LABEL:
+        st.info("No model selected. Choose a model in the sidebar to view predictions and charts.")
+        return
 
     source = get_source(model_label)
     show_source_notice(source)

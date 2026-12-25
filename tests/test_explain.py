@@ -235,3 +235,22 @@ def test_app_says_clearly_when_the_model_file_is_missing(monkeypatch, tmp_path):
     warnings = " ".join(w.value for w in at.warning)
     assert "Model file" in warnings and "not found" in warnings
     assert len(at.dataframe) >= 1  # still usable, on demo data
+
+
+def test_app_shows_empty_interface_when_model_not_selected(monkeypatch):
+    at = _run_app(monkeypatch, NOSHOW_DEMO="1")
+
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.sidebar.radio[0].options == [
+        "Random Forest",
+        "Logistic Regression",
+        "Not selected",
+    ]
+    at.sidebar.radio[0].set_value("Not selected").run()
+
+    assert not at.exception, [e.value for e in at.exception]
+    assert len(at.dataframe) == 0
+    assert len(at.metric) == 0
+    assert len(at.tabs) == 0
+    assert len(at.warning) == 0
+    assert any("No model selected" in i.value for i in at.info)
